@@ -1,0 +1,14 @@
+{
+  "name": "upload-monster-server",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Serves the Upload Monster app and reads car photos with Claude",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": { "node": ">=20.12" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
+  }
+}

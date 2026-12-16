@@ -1,0 +1,12 @@
+const D = require('../js/core.js');
+const show = t => { const r = D.autofill(t); console.log('\n>>', t); console.log(JSON.stringify(r.fields)); console.log('warn:', r.warnings); console.log('top:', r.options.slice(0,3).map(o=>o.trim.name+' / '+o.engine.label+' '+o.score.toFixed(1))); };
+show('2023 Honda Accord V6');
+show('2016 Honda Accord V6 white 88k miles $14,995');
+show('2023 accord exl hybrid 32k miles $27,500 white black leather');
+show('2022 F150 lariat 5.0 4x4 45,000 miles $41,900 black');
+show('2021 silverado ltz 6.2 $38k 61k mi');
+show('2021 rav4 prime xse');
+show('2020 Toyota Camry XSE V6 silver');
+show('2019 Kia Sorento LX $15,500 70k miles');
+show('2022 tesla model 3 long range');
+console.log(D.vinCheck('1HGCM82633A004352'), D.vinCheck('1HGCM82633A004353'));
