@@ -120,8 +120,8 @@
     renderSidebar();
     main.innerHTML = `<div class="card" style="text-align:center;padding:40px">
       <h1>List a car in under a minute</h1>
-      <p class="muted">Type what you know (year, make, model, maybe trim) or the VIN. The app fills in the rest:
-      trim, engine, gas or hybrid, interior, drive and features. Add photos, then post to each site.</p>
+      <p class="muted">Snap the car. The app reads the photos and fills in the make, model, trim, engine,
+      colors, interior and features. You add the year, mileage and price, then post to Facebook and Craigslist.</p>
       <button class="btn primary big" style="max-width:280px" id="startNew">+ New car</button></div>`;
     $('#startNew').onclick = () => go('new');
   }
