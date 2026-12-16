@@ -1,4 +1,7 @@
-# Upload Monster (prototype)
+# Upload Monster
+
+**Live app (free, GitHub Pages):** https://monirmyo31-cmyk.github.io/Upload-Monster/
+On a phone, open it and choose "Add to Home Screen". Add your Claude API key once in Settings so it can read photos.
 
 A listing tool for a car dealership. Staff type a car the way they'd say it
 ("2023 Honda Accord EX-L hybrid, 32k miles, $27,500, white, black leather") or
