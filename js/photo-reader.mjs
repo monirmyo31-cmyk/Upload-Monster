@@ -10,7 +10,8 @@ export const SCHEMA = {
   additionalProperties: false,
   required: ['is_vehicle', 'make', 'model', 'year_best', 'year_min', 'year_max', 'trim_guess', 'trim_clues',
     'body_style', 'exterior_color', 'interior_color', 'interior_material', 'engine_clue', 'drive_clue',
-    'features_seen', 'vin', 'vin_seen_in', 'odometer', 'odometer_unit', 'condition_notes', 'confidence', 'summary'],
+    'features_seen', 'vin', 'vin_seen_in', 'odometer', 'odometer_unit', 'condition_notes', 'confidence', 'summary',
+    'year_sure', 'price_low', 'price_high', 'price_suggested', 'price_note'],
   properties: {
     is_vehicle: { type: 'boolean', description: 'false if the photos do not show a car, truck, SUV or van' },
     make: nullable('string'),
@@ -33,7 +34,12 @@ export const SCHEMA = {
     odometer_unit: { anyOf: [{ type: 'string', enum: ['mi', 'km'] }, { type: 'null' }] },
     condition_notes: { type: 'array', items: { type: 'string' } },
     confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
-    summary: { type: 'string' }
+    summary: { type: 'string' },
+    year_sure: { type: 'boolean' },
+    price_low: nullable('integer'),
+    price_high: nullable('integer'),
+    price_suggested: nullable('integer'),
+    price_note: nullable('string')
   }
 };
 
@@ -41,7 +47,8 @@ export const SYSTEM = `You help a used-car dealership list cars for sale. You ge
 Report only what the photos support. Use null when something can't be seen or worked out.
 
 - make, model: from badges, grille, lights and body shape. Use the manufacturer's US model name (e.g. "Accord", "F-150", "RAV4").
-- year_min / year_max: the model years this body style and design were sold (one generation or refresh). year_best: a single year only if something narrows it (a dated sticker, a one-year-only detail); otherwise null.
+- year_min / year_max: the model years this body style and design were sold (one generation or refresh).
+- year_best: always give your single most likely model year when you know the make and model (use the mileage, wear, tech and any dated sticker). year_sure: true only if something pins it down (a window sticker, a dated door-jamb label, a one-year-only detail).
 - trim_guess and trim_clues: trim badges (EX-L, XLT, Limited, TRD...), wheel design, chrome vs black trim, sunroof, seat material, screen size. Say what you saw in trim_clues.
 - engine_clue: badges such as "V6", "Hybrid", "EcoBoost", "4xe", "Diesel", "2.0T", or an EV with no tailpipe. Null if none.
 - drive_clue: only from a badge (AWD, 4x4, 4WD, xDrive, 4MATIC, quattro...).
@@ -51,7 +58,8 @@ Report only what the photos support. Use null when something can't be seen or wo
 - odometer: the number on the instrument cluster if it is readable; odometer_unit mi or km. A trip meter is not the odometer.
 - condition_notes: visible damage, wear or anything a buyer would ask about. Keep it short and factual.
 - confidence: how sure you are of make, model and years together.
-- summary: one plain sentence describing the car.`;
+- summary: one plain sentence describing the car.
+- price_low / price_high / price_suggested: a typical US dealer retail asking price in whole dollars for this car (your year_best, trim, mileage, visible condition, and the dealership's area if given). price_suggested is a sensible list price inside the range, usually ending in 995 or 900. Use null if you don't know the make and model. price_note: one short line on what the estimate assumes. The salesperson checks it before posting.`;
 
 // Models that take the server-side refusal fallback.
 const takesFallback = m => /^claude-(opus|sonnet|fable)/.test(m);
