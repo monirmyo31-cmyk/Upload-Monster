@@ -182,14 +182,8 @@
         <h1 style="margin:0">Check it, then post</h1>
       </div>
       <section class="card preview" id="preview"></section>
-      <div id="ask"></div>
-      <section class="card">
-        <h2>Post it</h2>
-        <div id="sites"></div>
-      </section>
-      ${photosCard('Photos')}
       <details class="card" id="moreBox" ${state.ai ? '' : 'open'}>
-        <summary style="cursor:pointer;font-weight:700">${state.ai ? 'Something wrong? Fix the details' : 'Tell me about the car'}</summary>
+        <summary style="cursor:pointer;font-weight:700">${state.ai ? '✏️ Edit the car details' : 'Tell me about the car'}</summary>
         <section class="quick" style="margin-top:12px">
           <p class="small muted" style="margin:0 0 6px">Type a correction the way you'd say it (e.g. "Limited, $23,900") or the VIN.</p>
           <div class="row" style="align-items:stretch">
@@ -214,6 +208,13 @@
           <button class="btn" id="featAdd">Add</button>
         </div>
       </details>
+      <div id="ask"></div>
+      <section class="card">
+        <h2>Post it</h2>
+        <div id="sites"></div>
+      </section>
+      ${photosCard('Photos')}
+
       <div class="row" style="margin-bottom:20px">
         <button class="btn" id="sold">${v.status === 'sold' ? 'Mark as for sale' : 'Mark as sold'}</button>
         <span class="spacer"></span>
@@ -268,8 +269,18 @@
   // ---------- what the AI came up with ----------
   function renderPreview() {
     const v = state.current, box = $('#preview'); if (!box) return;
-    const r = v.ai || {};
-    const est = r.price_low && r.price_high ? `AI estimate ${DL.money(r.price_low)}–${DL.money(r.price_high)}` : '';
+    const r = v.ai || {}, x = v.research;
+    const est = x && x.price_low && x.price_high ? `Local listings: ${DL.money(x.price_low)}–${DL.money(x.price_high)}`
+      : r.price_low && r.price_high ? `AI estimate ${DL.money(r.price_low)}–${DL.money(r.price_high)}` : '';
+    let rs = '';
+    if (state.researching === v.id) rs = `<div class="info" style="margin-top:10px"><span class="spin"></span> Researching this car online: exact specs and what similar cars sell for near you… (up to a minute)</div>`;
+    else if (state.researchError) rs = `<div class="warn" style="margin-top:10px">Research didn't finish: ${esc(state.researchError)} <button class="btn sm" id="reResearch">Try again</button></div>`;
+    else if (x) rs = `<details class="research" style="margin-top:10px" open><summary><b>🔎 Researched</b> · ${(x.comps || []).length} similar cars for sale${x.trim_changed && x.trim ? ' · trim corrected to ' + esc(x.trim) : ''}</summary>
+        ${x.price_reason ? `<p class="small" style="margin:6px 0">${esc(x.price_reason)}</p>` : ''}
+        ${(x.comps || []).length ? `<table class="comps">${x.comps.map(c => `<tr><td>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>` : esc(c.title)}<div class="small muted">${esc(c.where || '')}</div></td><td>${c.miles ? DL.num(c.miles) + ' mi' : ''}</td><td><b>${DL.money(c.price)}</b></td></tr>`).join('')}</table>` : ''}
+        ${x.notes ? `<p class="small muted" style="margin:6px 0 0">${esc(x.notes)}</p>` : ''}
+        <button class="btn sm" id="reResearch" style="margin-top:6px">Research again</button></details>`;
+    else if (state.ai && v.make) rs = `<button class="btn sm" id="reResearch" style="margin-top:10px">🔎 Research this car online</button>`;
     box.innerHTML = `
       <div class="pvhead">
         <img id="pvCover" alt="">
@@ -280,13 +291,23 @@
           ${est ? `<div class="small muted">${esc(est)}${v.priceFromAi ? ' · tap the price to change it' : ''}</div>` : ''}
         </div>
       </div>
-      <details style="margin-top:10px"><summary class="small" style="cursor:pointer">See the full ad</summary><pre class="adtext">${esc(adText(v, 'facebook'))}</pre></details>`;
+      <button class="btn" id="editBtn" style="margin-top:10px;width:100%">✏️ Edit anything (year, trim, miles, colors, features, price)</button>
+      ${rs}
+      <details style="margin-top:10px" id="adBox"><summary class="small" style="cursor:pointer">See and edit the ad text${v.customAd ? ' (edited by you)' : ''}</summary>
+        <textarea id="adEdit" class="adtext" rows="14">${esc(adText(v, 'facebook'))}</textarea>
+        ${v.customAd ? '<button class="btn sm" id="adReset">Undo my text changes</button>' : '<p class="small muted" style="margin:4px 0 0">Type right in the box. Your text is what gets posted.</p>'}
+      </details>`;
     const p = v.photos && v.photos[0];
     if (p) thumbUrl(p).then(u => { const im = $('#pvCover'); if (im) im.src = u; }); else $('#pvCover').remove();
     $('#pvPrice').addEventListener('input', e => {
-      const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.price = isNaN(n) ? '' : n; v.priceFromAi = false;
+      const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.price = isNaN(n) ? '' : n; v.priceFromAi = false; (v.edited = v.edited || {}).price = true;
+      const f = document.querySelector('#form [data-k="price"]'); if (f) f.value = v.price ? DL.num(v.price) : '';
       renderSites(); autosave();
     });
+    $('#editBtn').onclick = () => { const m = $('#moreBox'); m.open = true; m.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const rr = $('#reResearch'); if (rr) rr.onclick = () => researchCurrent();
+    $('#adEdit').addEventListener('input', e => { v.customAd = e.target.value; renderSites(); autosave(); });
+    const ar = $('#adReset'); if (ar) ar.onclick = () => { v.customAd = ''; renderPreview(); renderSites(); autosave(); };
   }
 
   // Only ask what the photos couldn't answer
@@ -304,7 +325,7 @@
     if (!v.price) qs.push(`<label class="f needs">Price ($) <input type="text" inputmode="numeric" id="askPrice" placeholder="e.g. 18,995"></label>`);
     box.innerHTML = qs.length ? `<section class="card ask"><h2 style="margin-bottom:6px">Quick check</h2>${qs.join('<div style="height:10px"></div>')}</section>` : '';
     const num = x => { const n = parseFloat(String(x).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : n; };
-    box.querySelectorAll('[data-year]').forEach(b => b.onclick = () => { v.year = +b.dataset.year; v.ai && (v.ai.year_sure = true); refreshYear(); renderForm(); refresh(); });
+    box.querySelectorAll('[data-year]').forEach(b => b.onclick = () => { const ch = +v.year !== +b.dataset.year; v.year = +b.dataset.year; v.ai && (v.ai.year_sure = true); refreshYear(); renderForm(); refresh(); if (ch && v.research) researchCurrent(); });
     const am = $('#askMiles'); if (am) am.addEventListener('change', e => { v.mileage = num(e.target.value); renderForm(); refresh(); });
     const ap = $('#askPrice'); if (ap) ap.addEventListener('change', e => { v.price = num(e.target.value); renderForm(); refresh(); });
     const ac = $('#askCar'); if (ac) ac.addEventListener('change', e => { $('#quick').value = e.target.value; runFill(); });
@@ -463,7 +484,8 @@
   }
 
   // Hosted app (no server): call Claude from this device with the key saved in Settings
-  async function readDirect(images, hint) {
+  async function readDirect(images, hint) { return aiDirect(r => r.readPhotos, { images, hint }); }
+  async function aiDirect(pick, input) {
     const key = await Store.getSetting('claudeKey');
     if (!key) throw new Error('Add your Claude API key in Settings to read cars from photos.');
     const base = document.baseURI;
@@ -473,15 +495,55 @@
     ]);
     const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
     try {
-      return (await reader.readPhotos(client, { images, hint })).result;
+      return (await pick(reader)(client, input)).result;
     } catch (err) {
       if (err instanceof Anthropic.AuthenticationError) throw new Error('The Claude API key in Settings is wrong or expired.');
       if (err instanceof Anthropic.PermissionDeniedError) throw new Error('This Claude key isn\'t allowed to do that. Check the key in Settings.');
-      if (err instanceof Anthropic.RateLimitError) throw new Error('Too many photo reads at once. Wait a minute and try again.');
+      if (err instanceof Anthropic.RateLimitError) throw new Error('Too many requests at once. Wait a minute and try again.');
       if (err instanceof Anthropic.APIConnectionError) throw new Error('Couldn\'t reach Claude. Check the internet connection.');
       if (err instanceof Anthropic.APIStatusError) throw new Error('Claude returned an error (' + err.status + '). ' + (err.status === 400 && /credit/i.test(err.message) ? 'Add credit to your Claude account.' : ''));
       throw err;
     }
+  }
+
+  // ---------- research: specs + local prices from the web ----------
+  async function researchCurrent() {
+    const v = state.current;
+    if (!v || !v.make || !state.ai || state.researching) return;
+    const d = state.dealer, a = d.clArea ? CL.byHost(d.clArea) : null;
+    const area = a ? `${a.name}, ${a.state}` : (d.city ? d.city + ', ' + (d.state || '') : (d.state || ''));
+    const r = v.ai || {};
+    const car = { year: v.year, make: v.make, model: v.model, trim: v.trim, mileage: v.mileage, extColor: v.extColor, drivetrain: v.drivetrain,
+      summary: r.summary, trim_clues: r.trim_clues, condition_notes: r.condition_notes };
+    state.researching = v.id; state.researchError = '';
+    renderPreview();
+    try {
+      let res;
+      if (state.aiMode === 'server') {
+        const x = await fetch('api/research', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ car, area }) });
+        const j = await x.json().catch(() => ({}));
+        if (!x.ok) throw new Error(j.error || 'Research failed (' + x.status + ')');
+        res = j.result;
+      } else res = await aiDirect(m => m.researchCar, { car, area });
+      state.researching = null;
+      if (state.current === v) applyResearch(res); else { v.research = res; Store.putVehicle(v); }
+    } catch (err) {
+      state.researching = null; state.researchError = err.message;
+      if (state.current === v) renderPreview();
+    }
+  }
+  function applyResearch(x) {
+    const v = state.current;
+    v.research = Object.assign({ at: new Date().toISOString() }, x);
+    const edited = v.edited || {};
+    const set = (k, val) => { if (val != null && val !== '' && !edited[k]) { v[k] = val; state.filled.add(k); } };
+    if (x.trim_changed) set('trim', x.trim);
+    set('engine', x.engine); set('hp', x.hp); set('transmission', x.transmission); set('drivetrain', x.drivetrain); set('fuel', x.fuel); set('seats', x.seats);
+    const add = (x.standard_features || []).filter(f => !(v.features || []).some(y => y.toLowerCase() === f.toLowerCase()));
+    if (add.length) v.features = (v.features || []).concat(add).slice(0, 20);
+    if (x.price_suggested && !edited.price) { v.price = x.price_suggested; v.priceFromAi = true; }
+    renderForm(); renderFeatures(); refresh();
+    toast('Research done: ' + (x.comps || []).length + ' local listings checked');
   }
 
   // Turn what the AI saw into the same inputs staff would type, then run the normal auto-fill
@@ -508,7 +570,8 @@
     if (seen.length) v.features = (v.features || []).concat(seen);
     autosave();
     renderEditor(false);
-    toast('Here\'s what I came up with');
+    toast('Here\'s what I came up with. Now researching it…', 3000);
+    researchCurrent();
   }
   $('#photoInput').onchange = async e => {
     const v = state.current; if (!v) return;
@@ -576,7 +639,7 @@
         let val = el.value;
         if (f && f[2] === 'number') { const n = parseFloat(val.replace(/[^\d.]/g, '')); val = isNaN(n) ? '' : n; }
         if (k === 'vin') val = val.toUpperCase();
-        v[k] = val;
+        v[k] = val; (v.edited = v.edited || {})[k] = true;
         state.filled.delete(k); el.closest('label').classList.remove('filled');
         if (k === 'price') v.priceFromAi = false;
         renderPreview(); renderAsk(); renderSites(); autosave();
@@ -623,6 +686,7 @@
   function adText(v, site) {
     const d = state.dealer, area = d.clArea ? CL.byHost(d.clArea) : null;
     const dealer = Object.assign({}, d, { city: d.city || (area ? area.name.replace(/\b\w/g, c => c.toUpperCase()) : '') });
+    if (v.customAd && v.customAd.trim()) return v.customAd;
     return DL.description(v, dealer, { noEmoji: site === 'craigslist' });
   }
   // Copy and open in the same tap (phones block pop-ups that come after a wait)

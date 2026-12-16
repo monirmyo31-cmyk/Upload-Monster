@@ -108,3 +108,49 @@ export async function readPhotos(client, { images, hint }, opts = {}) {
   return { result: data, model: res.model, usage: res.usage };
 }
 
+
+// ---------- research: after the photos are read, look the car up on the web ----------
+export const RESEARCH_SYSTEM = `You research a used car for a dealership's online ad. Use web search.
+1. Confirm the exact specs for this year, make, model and trim: engine, horsepower, transmission, drivetrain, fuel, seats, and the main standard features of that trim. Prefer the maker's site, Edmunds, KBB, Cars.com or MotorTrend.
+2. Find current asking prices of comparable cars for sale (same model, close years and trim, similar mileage), nearest the dealership's area first. Note each listing's price, mileage and where you found it.
+3. Suggest a competitive asking price from those comparables, adjusted for this car's mileage and visible condition.
+If the photos' trim guess looks wrong for that year, say what trim it most likely is.
+Finish with ONLY one JSON object, no other text after it, with exactly these keys:
+{"trim": string|null, "trim_changed": boolean, "engine": string|null, "hp": integer|null, "transmission": string|null,
+ "drivetrain": string|null, "fuel": string|null, "seats": integer|null, "standard_features": [string],
+ "comps": [{"title": string, "price": integer, "miles": integer|null, "where": string, "url": string|null}],
+ "price_low": integer|null, "price_high": integer|null, "price_suggested": integer|null, "price_reason": string, "notes": string}`;
+
+export async function researchCar(client, { car, area }, opts = {}) {
+  const model = opts.model || DEFAULT_MODEL;
+  const ask = `Car: ${[car.year, car.make, car.model, car.trim].filter(Boolean).join(' ')}` +
+    (car.mileage ? `, ${car.mileage} miles` : '') + (car.extColor ? `, ${car.extColor}` : '') + (car.drivetrain ? `, ${car.drivetrain}` : '') +
+    `.\nWhat the photos showed: ${car.summary || 'n/a'}. Trim clues: ${(car.trim_clues || []).join(', ') || 'none'}. Condition notes: ${(car.condition_notes || []).join('; ') || 'none'}.` +
+    `\nDealership area: ${area || 'United States'}.`;
+  const params = {
+    model,
+    max_tokens: 16000,
+    system: RESEARCH_SYSTEM,
+    output_config: { effort: 'medium' },
+    tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6 }],
+    messages: [{ role: 'user', content: ask }]
+  };
+  const call = p => takesFallback(model)
+    ? client.beta.messages.create({ ...p, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })
+    : client.messages.create(p);
+  let res = await call(params);
+  for (let i = 0; i < 4 && res.stop_reason === 'pause_turn'; i++) {
+    params.messages = params.messages.concat({ role: 'assistant', content: res.content });
+    res = await call(params);
+  }
+  if (res.stop_reason === 'refusal') { const e = new Error('The AI declined to research this car.'); e.status = 422; throw e; }
+  const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  const m = text.match(/\{[\s\S]*\}\s*$/) || text.match(/\{[\s\S]*\}/);
+  if (!m) { const e = new Error('The research came back without results.'); e.status = 502; throw e; }
+  let data;
+  try { data = JSON.parse(m[0]); } catch { const e = new Error('The research answer could not be read.'); e.status = 502; throw e; }
+  data.comps = (Array.isArray(data.comps) ? data.comps : []).filter(c => c && c.price > 0).slice(0, 8)
+    .map(c => ({ ...c, url: /^https?:\/\//.test(c.url || '') ? c.url : null }));
+  data.standard_features = Array.isArray(data.standard_features) ? data.standard_features.slice(0, 15) : [];
+  return { result: data, model: res.model, usage: res.usage };
+}

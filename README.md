@@ -3,7 +3,7 @@
 **Live app (free, GitHub Pages):** https://monirmyo31-cmyk.github.io/Upload-Monster/
 On a phone, open it and choose "Add to Home Screen". Add your Claude API key once in Settings so it can read photos.
 
-**How it works:** snap the car, type the mileage, hit Send. The AI fills in the year, make, model, trim, colors, features and a suggested price, and shows the ad. It only asks if it isn't sure (for example the year). Then post from the tabs: All, Facebook, Craigslist, Instagram, More.
+**How it works:** snap the car, type the mileage, hit Send. The AI fills in the year, make, model, trim, colors, features and a suggested price, and shows the ad. Then it researches the car online (exact specs for that trim, and similar cars for sale near the dealership) and bases the price on those listings, with links. It only asks if it isn't sure (for example the year). Tap "Edit anything" to fix any detail, or type straight into the ad text. Then post from the tabs: All, Facebook, Craigslist, Instagram, More.
 
 A listing tool for a car dealership. Staff type a car the way they'd say it
 ("2023 Honda Accord EX-L hybrid, 32k miles, $27,500, white, black leather") or
