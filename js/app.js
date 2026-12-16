@@ -121,7 +121,7 @@
     main.innerHTML = `<div class="card" style="text-align:center;padding:40px">
       <h1>List a car in under a minute</h1>
       <p class="muted">Snap the car. The app reads the photos and fills in the make, model, trim, engine,
-      colors, interior and features. You add the year, mileage and price, then post to Facebook and Craigslist.</p>
+      colors, interior, features and a price. You type the mileage, check the ad, then post.</p>
       <button class="btn primary big" style="max-width:280px" id="startNew">+ New car</button></div>`;
     $('#startNew').onclick = () => go('new');
   }
@@ -164,55 +164,47 @@
   function photosCard(title) {
     return `<section class="card">
         <div class="row"><h2 style="margin:0">${title}</h2><span class="spacer"></span><span class="small muted" id="phCount"></span></div>
-        <p class="small muted" style="margin:4px 0 10px">${state.ai
-          ? 'Take or pick the photos. The app reads the car from them: make, model, trim, engine, colors, interior and equipment. A dash photo gives it the mileage.'
-          : 'The first photo is the cover. Use the arrows to reorder. (Add your Claude key in Settings and the app reads the car from the photos.)'}</p>
-        <div class="photos" id="photos"></div>
+        <div class="photos" id="photos" style="margin-top:10px"></div>
         <div id="aiBox"></div>
       </section>`;
   }
+  const hasResult = v => !!(v.ai || v.make || v.manual);
 
   function renderEditor(isNew) {
     const v = state.current;
     if (!v) return go('inventory');
     renderSidebar();
+    // Before the AI has read the car: photos, mileage, Send. Nothing else.
+    if (!hasResult(v)) return renderCapture();
     main.innerHTML = `
       <div class="row" style="margin-bottom:6px">
         <button class="btn sm hide-desktop" id="back">‹ Back</button>
-        <h1 style="margin:0">${isNew ? 'New car' : esc(DL.listingTitle(v) || 'Edit car')}</h1>
+        <h1 style="margin:0">Check it, then post</h1>
       </div>
-
-      ${photosCard('1. Snap the car')}
-
-      <section class="card" id="qaCard">
-        <h2>2. Just three quick answers</h2>
-        <div id="qa"></div>
-      </section>
-
+      <section class="card preview" id="preview"></section>
+      <div id="ask"></div>
       <section class="card">
-        <h2>3. Post it</h2>
+        <h2>Post it</h2>
         <div id="sites"></div>
       </section>
-
+      ${photosCard('Photos')}
       <details class="card" id="moreBox" ${state.ai ? '' : 'open'}>
-        <summary style="cursor:pointer;font-weight:700">${state.ai ? 'Check or change the details (optional)' : 'Tell me about the car'}</summary>
+        <summary style="cursor:pointer;font-weight:700">${state.ai ? 'Something wrong? Fix the details' : 'Tell me about the car'}</summary>
         <section class="quick" style="margin-top:12px">
-          <p class="small muted" style="margin:0 0 6px">${state.ai ? 'Type anything the photos can\'t show (trim, options). It wins over the photos.' : 'Type the car the way you\'d say it, or the VIN. The app fills in the rest.'}</p>
+          <p class="small muted" style="margin:0 0 6px">Type a correction the way you'd say it (e.g. "Limited, $23,900") or the VIN.</p>
           <div class="row" style="align-items:stretch">
-            <textarea id="quick" placeholder="e.g. 2023 Honda Accord EX-L hybrid, 32k miles, $27,500, white, black leather" style="flex:1"></textarea>
+            <textarea id="quick" placeholder="e.g. 2023 Honda Accord EX-L hybrid, 32k miles, $27,500" style="flex:1"></textarea>
             <button class="btn" id="mic" title="Say it" hidden>🎤</button>
           </div>
-          <div class="examples">Try: ${EXAMPLES.map(x => `<button data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
           <div class="row" style="margin-top:10px">
             <input type="text" id="vinIn" placeholder="VIN (optional)" maxlength="17" style="flex:1;text-transform:uppercase;min-width:200px" value="${esc(v.vin || '')}">
             <button class="btn" id="scan" hidden>📷 Scan VIN</button>
           </div>
           <div id="scanBox"></div>
-          <button class="btn primary big" id="fill" style="margin-top:10px">✨ Fill in the details</button>
+          <button class="btn primary big" id="fill" style="margin-top:10px">✨ Update</button>
           <div id="autoOut"></div>
         </section>
         <h2 style="margin-top:18px">Details</h2>
-        <p class="small muted" style="margin-top:-4px">Blue fields were filled in for you. Change anything that's different on this car.</p>
         <div id="form"></div>
         <h2 style="margin-top:18px">Features</h2>
         <div class="chips" id="feats"></div>
@@ -222,7 +214,6 @@
           <button class="btn" id="featAdd">Add</button>
         </div>
       </details>
-
       <div class="row" style="margin-bottom:20px">
         <button class="btn" id="sold">${v.status === 'sold' ? 'Mark as for sale' : 'Mark as sold'}</button>
         <span class="spacer"></span>
@@ -230,26 +221,99 @@
       </div>`;
 
     $('#back') && ($('#back').onclick = () => go('inventory'));
-    document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { $('#quick').value = b.dataset.ex; $('#vinIn').value = ''; runFill(); });
     $('#fill').onclick = runFill;
     $('#quick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runFill(); } });
     $('#vinIn').addEventListener('keydown', e => { if (e.key === 'Enter') runFill(); });
     setupMic(); setupScan();
-    $('#featAdd').onclick = () => { const x = $('#featIn').value.trim(); if (x) { v.features = (v.features || []).concat(x); $('#featIn').value = ''; renderFeatures(); autosave(); } };
+    $('#featAdd').onclick = () => { const x = $('#featIn').value.trim(); if (x) { v.features = (v.features || []).concat(x); $('#featIn').value = ''; renderFeatures(); refresh(); } };
     $('#featIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#featAdd').click(); });
     $('#sold').onclick = () => { v.status = v.status === 'sold' ? 'available' : 'sold'; autosave(); renderEditor(false); };
     $('#del').onclick = async () => {
       if (!confirm('Delete this car and its photos?')) return;
       await Store.deleteVehicle(v); await loadAll(); go('inventory');
     };
-    renderPhotos(); renderForm(); renderFeatures(); renderQA(); renderSites(); renderAuto();
+    renderPhotos(); renderForm(); renderFeatures(); renderAuto(); refresh();
+  }
+  // Re-draw everything that shows the ad
+  function refresh() { renderPreview(); renderAsk(); renderSites(); autosave(); }
+
+  // ---------- step 1: photos + mileage + Send ----------
+  function renderCapture() {
+    const v = state.current;
+    main.innerHTML = `
+      <div class="row" style="margin-bottom:6px">
+        <button class="btn sm hide-desktop" id="back">‹ Back</button>
+        <h1 style="margin:0">New car</h1>
+      </div>
+      ${photosCard('1. Snap the car')}
+      <section class="card">
+        <h2>2. Mileage</h2>
+        <input type="text" inputmode="numeric" id="capMiles" placeholder="e.g. 45,000" value="${v.mileage ? DL.num(v.mileage) : ''}" style="font-size:22px;padding:14px">
+        <p class="small muted" style="margin:6px 0 0">Or include a photo of the dash and leave this empty.</p>
+      </section>
+      <button class="btn primary big" id="send" style="width:100%;font-size:20px;padding:18px;margin-bottom:10px">Send ➜</button>
+      <p class="small muted" style="text-align:center;margin-bottom:24px">${state.ai ? 'The AI fills in the rest and shows you the ad before anything is posted.' : 'To have the AI read the car, add your Claude key in <a href="#" id="toSettings">Settings</a>.'} <a href="#" id="manual">Type it in myself</a></p>`;
+    $('#back') && ($('#back').onclick = () => go('inventory'));
+    $('#capMiles').addEventListener('input', e => { const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.mileage = isNaN(n) ? '' : n; autosave(); });
+    $('#send').onclick = () => {
+      if (!(v.photos || []).length) return toast('Add photos of the car first');
+      if (!state.ai) { toast('Add your Claude key in Settings first', 3500); return go('settings'); }
+      readFromPhotos();
+    };
+    $('#manual').onclick = e => { e.preventDefault(); v.manual = true; renderEditor(false); };
+    const ts = $('#toSettings'); if (ts) ts.onclick = e => { e.preventDefault(); go('settings'); };
+    renderPhotos();
   }
 
-  async function runFill() {
+  // ---------- what the AI came up with ----------
+  function renderPreview() {
+    const v = state.current, box = $('#preview'); if (!box) return;
+    const r = v.ai || {};
+    const est = r.price_low && r.price_high ? `AI estimate ${DL.money(r.price_low)}–${DL.money(r.price_high)}` : '';
+    box.innerHTML = `
+      <div class="pvhead">
+        <img id="pvCover" alt="">
+        <div style="flex:1;min-width:0">
+          <div class="pvtitle">${esc(DL.listingTitle(v) || 'Unknown car')}</div>
+          <div class="pvline">${v.mileage ? DL.num(v.mileage) + ' miles' : '<span class="needs-t">mileage?</span>'}${v.extColor ? ' · ' + esc(v.extColor) : ''}${v.drivetrain ? ' · ' + esc(v.drivetrain) : ''}</div>
+          <label class="pvprice">$ <input type="text" inputmode="numeric" id="pvPrice" value="${v.price ? DL.num(v.price) : ''}" placeholder="price"></label>
+          ${est ? `<div class="small muted">${esc(est)}${v.priceFromAi ? ' · tap the price to change it' : ''}</div>` : ''}
+        </div>
+      </div>
+      <details style="margin-top:10px"><summary class="small" style="cursor:pointer">See the full ad</summary><pre class="adtext">${esc(adText(v, 'facebook'))}</pre></details>`;
+    const p = v.photos && v.photos[0];
+    if (p) thumbUrl(p).then(u => { const im = $('#pvCover'); if (im) im.src = u; }); else $('#pvCover').remove();
+    $('#pvPrice').addEventListener('input', e => {
+      const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.price = isNaN(n) ? '' : n; v.priceFromAi = false;
+      renderSites(); autosave();
+    });
+  }
+
+  // Only ask what the photos couldn't answer
+  function renderAsk() {
+    const v = state.current, box = $('#ask'); if (!box) return;
+    const r = v.ai || {};
+    const qs = [];
+    if (!v.make || !v.model) qs.push(`<label class="f needs">What car is it? <input type="text" id="askCar" placeholder="e.g. 2019 Honda CR-V EX"></label>`);
+    else {
+      const ys = yearChoices(v);
+      if (!v.year || (r.year_sure === false && ys.length > 1)) qs.push(`<div class="f ${v.year ? '' : 'needs'}">${v.year ? `Year looks like <b>${v.year}</b>. Tap if it's another:` : 'Which year is it?'}
+        <div class="chips" style="margin-top:6px">${ys.map(y => `<button class="chip ${+v.year === y ? 'on' : ''}" data-year="${y}">${y}</button>`).join('')}</div></div>`);
+    }
+    if (!v.mileage) qs.push(`<label class="f needs">Mileage <input type="text" inputmode="numeric" id="askMiles" placeholder="e.g. 45,000"></label>`);
+    if (!v.price) qs.push(`<label class="f needs">Price ($) <input type="text" inputmode="numeric" id="askPrice" placeholder="e.g. 18,995"></label>`);
+    box.innerHTML = qs.length ? `<section class="card ask"><h2 style="margin-bottom:6px">Quick check</h2>${qs.join('<div style="height:10px"></div>')}</section>` : '';
+    const num = x => { const n = parseFloat(String(x).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : n; };
+    box.querySelectorAll('[data-year]').forEach(b => b.onclick = () => { v.year = +b.dataset.year; v.ai && (v.ai.year_sure = true); refreshYear(); renderForm(); refresh(); });
+    const am = $('#askMiles'); if (am) am.addEventListener('change', e => { v.mileage = num(e.target.value); renderForm(); refresh(); });
+    const ap = $('#askPrice'); if (ap) ap.addEventListener('change', e => { v.price = num(e.target.value); renderForm(); refresh(); });
+    const ac = $('#askCar'); if (ac) ac.addEventListener('change', e => { $('#quick').value = e.target.value; runFill(); });
+  }
+
+  function runFill() { return fillFrom($('#quick').value.trim(), $('#vinIn').value.trim().toUpperCase()); }
+  async function fillFrom(text, vinTyped, quiet) {
     const v = state.current;
-    const text = $('#quick').value.trim();
-    const vinTyped = $('#vinIn').value.trim().toUpperCase();
-    const btn = $('#fill');
+    const btn = $('#fill') || document.createElement('button');
     let res = text ? DL.autofill(text) : { fields: {}, options: [], warnings: [], parsed: {} };
     const vin = vinTyped || res.fields.vin;
     let notes = [];
@@ -278,16 +342,15 @@
         } catch (err) {
           res.warnings.push('Couldn\'t reach the VIN lookup service (' + err.message + '). Filled what we could from your text.');
         }
-        btn.disabled = false; btn.innerHTML = '✨ Fill in the details';
+        btn.disabled = false; btn.innerHTML = '✨ Update';
       }
     }
     if (!text && !vin) { toast('Type the car or enter a VIN first'); return; }
     if (!res.fields.make && !res.fields.year && !vin) res.warnings.push('I couldn\'t find a year, make or model in that. Try "2021 Toyota RAV4 XLE".');
     applyFields(res.fields);
     state.auto = Object.assign(res, { vinNotes: notes });
-    renderAuto(); renderForm(); renderFeatures(); renderQA(); renderSites();
-    autosave();
-    toast(Object.keys(res.fields).length > 3 ? 'Filled in ' + Object.keys(res.fields).length + ' details' : 'Updated');
+    renderAuto(); renderForm(); renderFeatures(); refresh();
+    if (!quiet) toast(Object.keys(res.fields).length > 3 ? 'Filled in ' + Object.keys(res.fields).length + ' details' : 'Updated');
   }
 
   function applyFields(f) {
@@ -323,7 +386,7 @@
       const f = DL.specFields(a.spec, o.trim, o.engineKey);
       if (a.parsed && a.parsed.interior) f.interior = a.parsed.interior;
       applyFields(f);
-      renderAuto(); renderForm(); renderFeatures(); renderQA(); renderSites(); autosave();
+      renderAuto(); renderForm(); renderFeatures(); refresh();
     });
   }
 
@@ -359,23 +422,13 @@
   function renderAiBox(msg) {
     const box = $('#aiBox'); if (!box) return;
     const v = state.current;
-    if (!state.ai) { box.innerHTML = ''; return; }
-    if (state.reading) { box.innerHTML = `<div class="info"><span class="spin"></span> Reading the car from ${Math.min((v.photos || []).length, 12)} photos…</div>`; return; }
-    const r = v.ai;
     let h = '';
-    if (msg) h += `<div class="warn">${esc(msg)}</div>`;
-    if (r) {
-      const yrs = r.year_best || (r.year_min && r.year_max ? (r.year_min === r.year_max ? r.year_min : r.year_min + '–' + r.year_max) : '');
-      h += `<div class="info"><b>From the photos:</b> ${esc(r.summary || '')}
-        ${yrs ? `<br>Years: ${esc(yrs)}` : ''}${r.vin ? `<br>VIN read from ${esc(r.vin_seen_in || 'a photo')}: <b>${esc(r.vin)}</b>` : ''}
-        ${r.odometer ? `<br>Odometer: <b>${DL.num(r.odometer)} mi</b>${r.odometer_km ? ` (${DL.num(r.odometer_km)} km)` : ''}` : ''}
-        ${(r.trim_clues || []).length ? `<br>Trim clues: ${esc(r.trim_clues.join(', '))}` : ''}
-        ${(r.condition_notes || []).length ? `<br>Condition to check: ${esc(r.condition_notes.join('; '))}` : ''}
-        <br><span class="small">Confidence: ${esc(r.confidence)}</span></div>`;
-    }
-    if ((v.photos || []).length) h += `<button class="btn sm" id="aiRead" style="margin-top:8px">${r ? 'Read the photos again' : 'Read the car from these photos'}</button>`;
+    if (state.reading) h = `<div class="info"><span class="spin"></span> Reading the car from ${Math.min((v.photos || []).length, 12)} photos… (about 20 seconds)</div>`;
+    else if (msg) h = `<div class="warn">${esc(msg)}</div>`;
+    else if (v.ai && hasResult(v)) h = `<button class="btn sm" id="aiRead" style="margin-top:8px">Read the photos again</button>`;
     box.innerHTML = h;
     const b = $('#aiRead'); if (b) b.onclick = () => readFromPhotos();
+    const s = $('#send'); if (s) { s.disabled = state.reading; s.innerHTML = state.reading ? '<span class="spin"></span> Reading the car…' : 'Send ➜'; }
   }
 
   async function readFromPhotos() {
@@ -388,7 +441,10 @@
         const p = await Store.getPhoto(pid);
         if (p) images.push(await aiImage(p.blob));
       }
-      const hint = ($('#quick') && $('#quick').value.trim()) || '';
+      const d = state.dealer, area = d.clArea ? CL.byHost(d.clArea) : null;
+      const hint = [v.mileage ? `Mileage: ${DL.num(v.mileage)} miles.` : '',
+        area ? `Dealership area: ${area.name}, ${area.state}.` : (d.state ? `Dealership state: ${d.state}.` : ''),
+        ($('#quick') && $('#quick').value.trim()) || ''].filter(Boolean).join(' ');
       let result;
       if (state.aiMode === 'server') {
         const r = await fetch('api/read-photos', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ images, hint }) });
@@ -431,35 +487,28 @@
   // Turn what the AI saw into the same inputs staff would type, then run the normal auto-fill
   async function applyPhotoResult(r) {
     const v = state.current;
+    if (!r.is_vehicle) { v.ai = null; renderAiBox('These photos don\'t look like a vehicle. Add photos of the car and send again.'); return; }
     v.ai = r;
-    if (!r.is_vehicle) { renderAiBox('These photos don\'t look like a vehicle.'); return; }
-    const exactYear = r.year_best || (r.year_min && r.year_min === r.year_max ? r.year_min : null);
-    const lookupYear = exactYear || r.year_max || r.year_min || '';
-    const quick = $('#quick');
-    const typed = quick.value.trim();
-    const words = [lookupYear, r.make, r.model, r.trim_guess, r.engine_clue, r.drive_clue,
+    const year = r.year_best || (r.year_min && r.year_min === r.year_max ? r.year_min : null) || r.year_max || r.year_min || '';
+    const words = [year, r.make, r.model, r.trim_guess, r.engine_clue, r.drive_clue,
       (r.interior_material === 'Leather' ? (r.interior_color || '') + ' leather' : '')].filter(Boolean).join(' ');
-    // Typed words go last so they win where they disagree (e.g. a price or trim the photos can't show)
-    quick.value = typed ? words + ' ' + typed : words;
-    if (r.vin && !$('#vinIn').value.trim()) $('#vinIn').value = r.vin;
-    await runFill();
-    quick.value = typed; // leave the box as staff left it
+    const typedMiles = v.mileage;
+    await fillFrom(words, r.vin || '', true);
+    if (r.vin && state.auto && state.auto.fromVin) r.year_sure = true;
     const extra = {};
-    if (r.exterior_color && !v.extColor) extra.extColor = r.exterior_color;
+    if (r.exterior_color) extra.extColor = r.exterior_color;
     if (r.interior_color && !v.intColor) extra.intColor = r.interior_color;
-    if (r.interior_material) extra.interior = r.interior_material === 'Synthetic leather' ? 'Synthetic leather' : r.interior_material;
-    if (r.odometer && !v.mileage) extra.mileage = r.odometer;
+    if (r.interior_material) extra.interior = r.interior_material;
+    if (typedMiles) extra.mileage = typedMiles; else if (r.odometer) extra.mileage = r.odometer;
     if (r.body_style && !v.body) extra.body = r.body_style;
     if (r.drive_clue && !v.drivetrain) extra.drivetrain = r.drive_clue;
+    if (r.price_suggested && !v.price) { extra.price = r.price_suggested; v.priceFromAi = true; }
     applyFields(extra);
     const seen = (r.features_seen || []).filter(f => !(v.features || []).some(x => x.toLowerCase() === f.toLowerCase()));
     if (seen.length) v.features = (v.features || []).concat(seen);
-    // A year range from photos alone isn't good enough for an ad
-    if (!exactYear && !(state.auto && state.auto.fromVin)) {
-      v.year = ''; state.filled.delete('year'); // asked in the quick answers, with the possible years as buttons
-    }
-    renderAuto(); renderForm(); renderFeatures(); renderQA(); renderSites(); renderAiBox(); autosave();
-    toast('Filled in from the photos');
+    autosave();
+    renderEditor(false);
+    toast('Here\'s what I came up with');
   }
   $('#photoInput').onchange = async e => {
     const v = state.current; if (!v) return;
@@ -474,7 +523,6 @@
       } catch (err) { console.error(err); }
     }
     toast('Photos added'); renderPhotos(); autosave();
-    if (state.ai && files.length) readFromPhotos();
   };
 
   async function photoFiles(v) {
@@ -530,8 +578,8 @@
         if (k === 'vin') val = val.toUpperCase();
         v[k] = val;
         state.filled.delete(k); el.closest('label').classList.remove('filled');
-        if (k === 'year' || k === 'mileage' || k === 'price') renderQA();
-        renderSites(); autosave();
+        if (k === 'price') v.priceFromAi = false;
+        renderPreview(); renderAsk(); renderSites(); autosave();
       });
     });
   }
@@ -555,32 +603,6 @@
     }
     return [];
   }
-  function renderQA() {
-    const v = state.current, box = $('#qa'); if (!box) return;
-    const ys = yearChoices(v);
-    const need = k => (v[k] === '' || v[k] == null) ? ' needs' : '';
-    box.innerHTML = `
-      <label class="f${need('year')}">Year${ys.length ? ' <span class="small">(the photos show one of these)</span>' : ''}
-        ${ys.length ? `<div class="chips" style="margin:4px 0 6px">${ys.map(y => `<button class="chip ${+v.year === y ? 'on' : ''}" data-year="${y}">${y}</button>`).join('')}</div>` : ''}
-        <input type="text" inputmode="numeric" maxlength="4" id="qaYear" placeholder="e.g. 2021" value="${esc(v.year || '')}"></label>
-      <div class="grid2" style="margin-top:10px">
-        <label class="f${need('mileage')}">Mileage${v.ai && v.ai.odometer && +v.mileage === v.ai.odometer ? ' <span class="small">(read from the dash)</span>' : ''}
-          <input type="text" inputmode="numeric" id="qaMiles" placeholder="e.g. 45,000" value="${v.mileage ? DL.num(v.mileage) : ''}"></label>
-        <label class="f${need('price')}">Price ($)
-          <input type="text" inputmode="numeric" id="qaPrice" placeholder="e.g. 18,995" value="${v.price ? DL.num(v.price) : ''}"></label>
-      </div>`;
-    const num = x => { const n = parseFloat(String(x).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : n; };
-    const set = (k, val) => {
-      v[k] = val; state.filled.delete(k);
-      const f = document.querySelector(`#form [data-k="${k}"]`); if (f) f.value = val === '' ? '' : (k === 'year' ? val : DL.num(val));
-      renderSites(); autosave();
-    };
-    box.querySelectorAll('[data-year]').forEach(b => b.onclick = () => { set('year', +b.dataset.year); refreshYear(); renderQA(); });
-    $('#qaYear').addEventListener('input', e => set('year', num(e.target.value)));
-    $('#qaYear').addEventListener('change', refreshYear);
-    $('#qaMiles').addEventListener('input', e => set('mileage', num(e.target.value)));
-    $('#qaPrice').addEventListener('input', e => set('price', num(e.target.value)));
-  }
   // When the year is picked after the photos were read, the spec library can now pick the exact generation
   function refreshYear() {
     const v = state.current;
@@ -593,13 +615,15 @@
     applyFields(DL.specFields(spec, ranked[0].trim, ranked[0].engineKey));
     Object.assign(v, keep);
     state.auto = Object.assign(state.auto || {}, { spec, options: ranked, warnings: [] });
-    renderAuto(); renderForm(); renderFeatures(); renderSites(); autosave();
+    renderAuto(); renderFeatures();
   }
 
   // ---------- posting ----------
   const canShareFiles = () => !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
   function adText(v, site) {
-    return DL.listingTitle(v) + (v.mileage ? ' - ' + DL.num(v.mileage) + ' miles' : '') + '\n\n' + DL.description(v, state.dealer, { noEmoji: site === 'craigslist' });
+    const d = state.dealer, area = d.clArea ? CL.byHost(d.clArea) : null;
+    const dealer = Object.assign({}, d, { city: d.city || (area ? area.name.replace(/\b\w/g, c => c.toUpperCase()) : '') });
+    return DL.description(v, dealer, { noEmoji: site === 'craigslist' });
   }
   // Copy and open in the same tap (phones block pop-ups that come after a wait)
   function copyAndOpen(text, url) {
@@ -625,68 +649,92 @@
       ${val === '' || val == null ? '' : `<button class="btn sm" data-copy="${i}">Copy</button>`}</div>`).join('');
   }
 
+  function igCaption(v) {
+    const d = state.dealer, area = d.clArea ? CL.byHost(d.clArea) : null;
+    const tag = x => '#' + String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const lines = [`🚗 ${DL.listingTitle(v)}`, [v.price ? DL.money(v.price) : '', v.mileage ? DL.num(v.mileage) + ' miles' : ''].filter(Boolean).join(' · ')];
+    const facts = [v.engine, v.drivetrain, [v.intColor, v.interior].filter(Boolean).join(' '), ...(v.features || []).slice(0, 4)].filter(Boolean);
+    if (facts.length) lines.push('', ...facts.map(f => '✔ ' + f));
+    const phone = d.phone && d.showPhone !== false ? '📞 Call or text ' + d.phone : '💬 DM us for details';
+    lines.push('', [d.name, phone].filter(Boolean).join(' · '));
+    const city = d.city || (area && area.name) || '';
+    lines.push('', ['#carsforsale', '#usedcars', tag(v.make), tag(v.make + v.model), city && tag(city + 'cars'), city && tag(city), '#cardealer'].filter(x => x && x !== '#').join(' '));
+    return lines.join('\n');
+  }
+  const SITE_TABS = [['all', 'All'], ['facebook', 'Facebook'], ['craigslist', 'Craigslist'], ['instagram', 'Instagram'], ['more', 'More']];
+
   function renderSites() {
     const v = state.current, box = $('#sites'); if (!box) return;
     const d = state.dealer;
+    const tab = state.siteTab || 'all';
     const missing = ['year', 'mileage', 'price'].filter(k => v[k] === '' || v[k] == null);
-    const area = d.clArea ? CL.byHost(d.clArea) : null;
+    const a0 = d.clArea ? CL.byHost(d.clArea) : null;
+    const area = a0 && Object.assign({}, a0, { name: a0.name.replace(/\b\w/g, c => c.toUpperCase()) });
     const photoLabel = canShareFiles() ? 'Save the photos' : 'Download the photos';
-    const phoneLine = d.phone
-      ? `<label class="row small" style="gap:6px;margin:0 0 10px"><input type="checkbox" id="showPhone" ${d.showPhone !== false ? 'checked' : ''}> Put my number (${esc(d.phone)}) in the ad</label>`
-      : `<p class="small muted" style="margin:0 0 10px">Want your phone number in the ad? <a href="#" id="addPhone">Add it in Settings</a> (optional).</p>`;
+    const posted = id => v.posted && v.posted[id];
+    const status = id => `<span class="tag ${posted(id) ? 'done' : ''}">${posted(id) ? 'Posted ' + new Date(posted(id)).toLocaleDateString() : 'Not posted'}</span>`;
     const step = (n, html) => `<div class="row" style="gap:10px;margin:8px 0;align-items:flex-start;flex-wrap:nowrap"><span class="stepn">${n}</span><div style="flex:1">${html}</div></div>`;
-    const fbPosted = v.posted && v.posted.facebook, clPosted = v.posted && v.posted.craigslist;
-
+    const phoneLine = d.phone
+      ? `<label class="row small" style="gap:6px;margin:0 0 10px"><input type="checkbox" id="showPhone" ${d.showPhone !== false ? 'checked' : ''}> Put my number (${esc(d.phone)}) in the ads</label>`
+      : `<p class="small muted" style="margin:0 0 10px">Want your phone number in the ads? <a href="#" id="addPhone">Add it in Settings</a> (optional).</p>`;
+    const clWhere = `<div class="small" style="margin-bottom:6px">Craigslist city: ${area ? `<b>${esc(area.name)}, ${esc(area.state)}</b> <a href="#" data-act="area">change</a>` : '<b>pick it below</b>'}</div>${area ? '' : areaPicker()}`;
+    const SITES_MAIN = {
+      facebook: { name: 'Facebook Marketplace', url: () => 'https://www.facebook.com/marketplace/create/vehicle', text: () => adText(v, 'facebook'),
+        tip: 'Add the photos, pick the year, make and model in Facebook\'s menus, then paste the ad into the description.' },
+      craigslist: { name: 'Craigslist', url: () => a0 && CL.postUrl(a0), text: () => adText(v, 'craigslist'),
+        tip: 'Choose "for sale by dealer", then "cars & trucks". Paste the ad and add the photos.' },
+      instagram: { name: 'Instagram', url: () => 'https://www.instagram.com/', text: () => igCaption(v),
+        tip: 'Tap + then Post, pick the photos (they post as a swipe-through), and paste the caption.' }
+    };
+    let body = '';
+    if (tab === 'all') {
+      body = `${step(1, `<button class="btn" data-act="photos">📷 ${photoLabel}</button><div class="small muted" style="margin-top:4px">Once. They go to your phone's photos for every site.</div>`)}
+        ${step(2, `<div class="small muted" style="margin-bottom:6px">Tap each site. The ad is copied and the site opens. Paste it, add the photos, post.</div>
+          ${Object.entries(SITES_MAIN).map(([id, st]) => `<div class="allrow" data-site="${id}">
+            <button class="btn ${posted(id) ? '' : 'primary'}" data-act="go" ${id === 'craigslist' && !area ? 'disabled' : ''}>${posted(id) ? '✓ ' : ''}${esc(st.name)}${id === 'craigslist' && area ? ' ' + esc(area.name) : ''} ➜</button>
+            <button class="btn sm" data-act="mark" title="Mark as posted">${posted(id) ? 'Undo' : '✓ Posted'}</button></div>`).join('')}`)}
+        ${area ? '' : clWhere}`;
+    } else if (SITES_MAIN[tab]) {
+      const st = SITES_MAIN[tab];
+      const goOk = !(tab === 'craigslist' && !area);
+      body = `<div class="site big" data-site="${tab}"><div class="sitehead"><b>${esc(st.name)}</b><span class="spacer"></span>${status(tab)}</div><div class="body">
+        ${tab === 'craigslist' ? clWhere : ''}
+        ${step(1, `<button class="btn" data-act="photos">📷 ${photoLabel}</button>`)}
+        ${step(2, `<button class="btn primary" data-act="go" ${goOk ? '' : 'disabled'}>Copy the ${tab === 'instagram' ? 'caption' : 'ad'} and open ${esc(st.name.split(' ')[0])}</button><div class="small muted" style="margin-top:4px">${esc(st.tip)}</div>`)}
+        ${step(3, `<button class="btn ${posted(tab) ? '' : 'ok'}" data-act="mark">${posted(tab) ? 'Undo posted' : 'I posted it'}</button>`)}
+        ${tab === 'instagram' ? `<details class="small" style="margin-top:6px"><summary style="cursor:pointer">See the caption</summary><pre class="adtext">${esc(igCaption(v))}</pre></details>`
+          : `<details class="small" style="margin-top:6px"><summary style="cursor:pointer">What to pick in ${esc(st.name.split(' ')[0])}'s form</summary>${fieldTable(DL.siteFields(tab, v, Object.assign({}, d, { city: d.city || (area && area.name) })))}</details>`}
+      </div></div>`;
+    } else {
+      body = `<div id="otherSites"></div>`;
+    }
     box.innerHTML = `
       ${missing.length ? `<div class="warn" style="margin:0 0 10px">Add the ${missing.join(' and ')} above first.</div>` : ''}
-      ${phoneLine}
-      <div class="site big" data-site="facebook">
-        <div class="sitehead"><b>Facebook Marketplace</b><span class="spacer"></span><span class="tag ${fbPosted ? 'done' : ''}">${fbPosted ? 'Posted ' + new Date(fbPosted).toLocaleDateString() : 'Not posted'}</span></div>
-        <div class="body">
-          ${step(1, `<button class="btn" data-act="photos">📷 ${photoLabel}</button>`)}
-          ${step(2, `<button class="btn primary" data-act="go">Copy the ad and open Facebook</button><div class="small muted" style="margin-top:4px">Add the photos, pick the year, make and model in Facebook's menus, then paste the ad into the description.</div>`)}
-          ${step(3, `<button class="btn ${fbPosted ? '' : 'ok'}" data-act="mark">${fbPosted ? 'Undo posted' : 'I posted it'}</button>`)}
-          <details class="small" style="margin-top:6px"><summary style="cursor:pointer">What to pick in Facebook's form</summary>${fieldTable(DL.siteFields('facebook', v, d))}</details>
-        </div>
-      </div>
-      <div class="site big" data-site="craigslist">
-        <div class="sitehead"><b>Craigslist</b><span class="spacer"></span><span class="tag ${clPosted ? 'done' : ''}">${clPosted ? 'Posted ' + new Date(clPosted).toLocaleDateString() : 'Not posted'}</span></div>
-        <div class="body">
-          <div class="small" style="margin-bottom:6px">Posting to: ${area ? `<b>${esc(area.name)}, ${esc(area.state)}</b> <a href="#" data-act="area">change</a>` : '<b>pick your city first</b>'}</div>
-          ${area ? '' : areaPicker()}
-          ${step(1, `<button class="btn" data-act="photos">📷 ${photoLabel}</button>`)}
-          ${step(2, `<button class="btn primary" data-act="go" ${area ? '' : 'disabled'}>Copy the ad and open Craigslist${area ? ' ' + esc(area.name) : ''}</button><div class="small muted" style="margin-top:4px">Choose "for sale by dealer", then "cars &amp; trucks". Paste the ad into the description and add the photos.</div>`)}
-          ${step(3, `<button class="btn ${clPosted ? '' : 'ok'}" data-act="mark">${clPosted ? 'Undo posted' : 'I posted it'}</button>`)}
-          <details class="small" style="margin-top:6px"><summary style="cursor:pointer">What to pick in Craigslist's form</summary>${fieldTable(DL.siteFields('craigslist', v, Object.assign({}, d, { city: d.city || (area && area.name) })))}</details>
-        </div>
-      </div>
-      <details class="site" data-site="others"><summary>More sites (OfferUp, AutoTrader, Cars.com, CarGurus)</summary><div class="body" id="otherSites"></div></details>`;
+      <div class="tabs" role="tablist">${SITE_TABS.map(([id, label]) => `<button role="tab" class="tab ${tab === id ? 'on' : ''}" data-tab="${id}">${label}</button>`).join('')}</div>
+      ${phoneLine}${body}`;
 
-    const wire = (id, url) => {
-      const el = box.querySelector(`[data-site="${id}"]`);
+    box.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.siteTab = b.dataset.tab; renderSites(); });
+    box.querySelectorAll('[data-act=photos]').forEach(b => b.onclick = () => savePhotos(v));
+    box.querySelectorAll('[data-site]').forEach(el => {
+      const id = el.dataset.site, st = SITES_MAIN[id]; if (!st) return;
+      const g = el.querySelector('[data-act=go]'); if (g) g.onclick = () => copyAndOpen(st.text(), st.url());
+      const m = el.querySelector('[data-act=mark]'); if (m) m.onclick = () => markPosted(v, id);
       const fields = DL.siteFields(id, v, d);
-      el.querySelectorAll('[data-act=photos]').forEach(b => b.onclick = () => savePhotos(v));
-      el.querySelector('[data-act=go]').onclick = () => copyAndOpen(adText(v, id), url());
-      el.querySelector('[data-act=mark]').onclick = () => markPosted(v, id);
       el.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(fields.filter(([k]) => !/description|posting body/i.test(k))[+b.dataset.copy][1]));
-    };
-    wire('facebook', () => 'https://www.facebook.com/marketplace/create/vehicle');
-    wire('craigslist', () => CL.postUrl(CL.byHost(state.dealer.clArea)));
-    const sp = $('#showPhone'); if (sp) sp.onchange = () => { state.dealer.showPhone = sp.checked; Store.setSetting('dealer', state.dealer); renderSites(); };
+    });
+    const sp = $('#showPhone'); if (sp) sp.onchange = () => { state.dealer.showPhone = sp.checked; Store.setSetting('dealer', state.dealer); renderPreview(); renderSites(); };
     const ap = $('#addPhone'); if (ap) ap.onclick = e => { e.preventDefault(); go('settings'); };
     const ca = box.querySelector('[data-act=area]'); if (ca) ca.onclick = e => { e.preventDefault(); state.dealer.clArea = ''; renderSites(); };
     wireAreaPicker(box, () => renderSites());
 
-    // Other sites: the field-by-field list, as before
-    const other = $('#otherSites');
+    const other = $('#otherSites'); if (!other) return;
     for (const s of DL.SITES.filter(x => x.id !== 'facebook' && x.id !== 'craigslist')) {
-      const fields = DL.siteFields(s.id, v, d);
-      const posted = v.posted && v.posted[s.id];
+      const p = posted(s.id);
       const el = document.createElement('div');
       el.style.cssText = 'border-top:1px solid var(--line);padding:10px 0';
-      el.innerHTML = `<div class="row"><b>${esc(s.name)}</b><span class="spacer"></span><span class="tag ${posted ? 'done' : ''}">${posted ? 'Posted' : s.how === 'feed' ? 'Via feed' : 'Not posted'}</span></div>
+      el.innerHTML = `<div class="row"><b>${esc(s.name)}</b><span class="spacer"></span><span class="tag ${p ? 'done' : ''}">${p ? 'Posted' : s.how === 'feed' ? 'Via feed' : 'Not posted'}</span></div>
         <p class="small muted" style="margin:4px 0">${esc(s.note)}</p>
-        <div class="row"><button class="btn sm primary" data-act="go">Copy ad &amp; open</button><button class="btn sm" data-act="photos">${photoLabel}</button><button class="btn sm" data-act="mark">${posted ? 'Undo posted' : 'I posted it'}</button></div>`;
+        <div class="row"><button class="btn sm primary" data-act="go">Copy ad &amp; open</button><button class="btn sm" data-act="photos">${photoLabel}</button><button class="btn sm" data-act="mark">${p ? 'Undo posted' : 'I posted it'}</button></div>`;
       el.querySelector('[data-act=go]').onclick = () => copyAndOpen(adText(v, s.id), s.url);
       el.querySelector('[data-act=photos]').onclick = () => savePhotos(v);
       el.querySelector('[data-act=mark]').onclick = () => markPosted(v, s.id);

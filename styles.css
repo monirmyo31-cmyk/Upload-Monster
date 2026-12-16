@@ -130,3 +130,19 @@ video.scan { width: 100%; border-radius: 10px; margin-top: 8px; background: #000
 label.f.needs input { border-color: #f59e0b; background: #fffbeb; }
 .areapick select:disabled { opacity: .6; }
 .setup { border: 2px solid #bfdbfe; }
+
+/* preview + posting tabs */
+.preview .pvhead { display: flex; gap: 12px; align-items: flex-start; }
+.preview .pvhead img { width: 120px; height: 90px; object-fit: cover; border-radius: 10px; flex: none; }
+.pvtitle { font-size: 20px; font-weight: 800; line-height: 1.2; }
+.pvline { color: var(--muted, #64748b); margin: 2px 0 6px; }
+.pvprice { display: inline-flex; align-items: center; gap: 2px; font-size: 24px; font-weight: 800; color: #15803d; }
+.pvprice input { font-size: 24px; font-weight: 800; color: #15803d; width: 150px; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 2px 6px; background: transparent; }
+.needs-t { color: #b45309; font-weight: 700; }
+pre.adtext { white-space: pre-wrap; font: 14px/1.45 inherit; font-family: inherit; background: #f8fafc; border-radius: 8px; padding: 10px; margin: 8px 0 0; }
+.ask { border: 2px solid #fbbf24; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.tabs .tab { border: 1px solid var(--line, #e2e8f0); background: #fff; padding: 8px 12px; border-radius: 999px; font: inherit; font-size: 15px; font-weight: 700; color: #475569; cursor: pointer; }
+.tabs .tab.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.allrow { display: flex; gap: 8px; margin: 0 0 8px; }
+.allrow .btn:first-child { flex: 1; text-align: left; }
