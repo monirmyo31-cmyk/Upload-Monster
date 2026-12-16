@@ -1,0 +1,39 @@
+{
+  "name": "upload-monster-desktop",
+  "version": "0.2.0",
+  "description": "Upload Monster dealer listing app for Windows and Mac",
+  "main": "main.js",
+  "scripts": {
+    "copy": "node copy-app.js",
+    "start": "node copy-app.js && electron .",
+    "dist:win": "node copy-app.js && electron-builder --win",
+    "dist:mac": "node copy-app.js && electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.uploadmonster.desktop",
+    "productName": "Upload Monster",
+    "files": [
+      "main.js",
+      "app/**/*",
+      "node_modules/**/*"
+    ],
+    "extraMetadata": {
+      "main": "main.js"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "app/icons/icon-512.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "app/icons/icon-512.png"
+    }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
+  }
+}

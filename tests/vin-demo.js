@@ -1,0 +1,10 @@
+const D = require('../js/core.js');
+const raw = { ModelYear:'2023', Make:'HONDA', Model:'Accord', Trim:'EX-L', Series:'', BodyClass:'Sedan/Saloon', Doors:'4', DriveType:'FWD/Front-Wheel Drive', EngineCylinders:'4', DisplacementL:'1.993', EngineHP:'', FuelTypePrimary:'Gasoline', FuelTypeSecondary:'Electric', ElectrificationLevel:'Strong HEV (Hybrid Electric Vehicle)', EngineConfiguration:'In-Line', Turbo:'', TransmissionStyle:'Electronic Continuously Variable (e-CVT)', TransmissionSpeeds:'', ErrorText:'0 - VIN decoded clean. Check Digit (9th position) is correct'};
+const m = D.mapVpic(raw, '1HGCY2F7XPA000000'); console.log(m.fields, m.notes);
+const e = D.enrichFromLibrary(m.fields); console.log(e.fields.trim, e.fields.engine, e.fields.interior, e.options.length);
+const f150 = { ModelYear:'2021', Make:'FORD', Model:'F-150', Trim:'XLT', BodyClass:'Pickup', DriveType:'4WD/4-Wheel Drive/4x4', EngineCylinders:'6', DisplacementL:'2.7', FuelTypePrimary:'Gasoline', EngineConfiguration:'V-Shaped', Turbo:'Yes', TransmissionStyle:'Automatic', TransmissionSpeeds:'10', ErrorText:'0 - VIN decoded clean.'};
+const e2 = D.enrichFromLibrary(D.mapVpic(f150,'1FTFW1E58MFA00000').fields); console.log(e2.fields.trim, e2.fields.engine, e2.fields.drivetrain, e2.fields.transmission);
+const v = Object.assign(D.blankVehicle(), e2.fields, {price:35900, mileage:52000, extColor:'Blue', intColor:'Gray', stock:'A123'});
+console.log(D.description(v, {name:'Lot Motors', phone:'555-0100', city:'Dallas', state:'TX', zip:'75001'}));
+console.log(D.dealerFeedCsv([v],{}).slice(0,400));
+console.log(D.siteFields('craigslist', v, {}).slice(0,13));
