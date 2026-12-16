@@ -511,7 +511,7 @@
     const v = state.current;
     if (!v || !v.make || !state.ai || state.researching) return;
     const d = state.dealer, a = d.clArea ? CL.byHost(d.clArea) : null;
-    const area = a ? `${a.name}, ${a.state}` : (d.city ? d.city + ', ' + (d.state || '') : (d.state || ''));
+    const area = [d.name, d.address, d.city || (a && a.name), d.state || (a && a.state), d.zip].filter(Boolean).join(', ');
     const r = v.ai || {};
     const car = { year: v.year, make: v.make, model: v.model, trim: v.trim, mileage: v.mileage, extColor: v.extColor, drivetrain: v.drivetrain,
       summary: r.summary, trim_clues: r.trim_clues, condition_notes: r.condition_notes };
@@ -918,7 +918,9 @@
 
   // ---------- start ----------
   (async function init() {
-    state.dealer = (await Store.getSetting('dealer')) || {};
+    // Built for North Coast Mitsubishi West Cleveland: start with their details (all editable in Settings)
+    state.dealer = (await Store.getSetting('dealer')) || { name: 'North Coast Mitsubishi West Cleveland', address: '5700 Brookpark Rd',
+      city: 'Cleveland', state: 'OH', zip: '44129', clState: 'OH', clArea: 'cleveland', showPhone: true };
     state.aiMode = null;
     if (location.protocol.startsWith('http')) {
       try { const r = await fetch('api/status'); if (r.ok && (await r.json()).ai === true) state.aiMode = 'server'; } catch (e) { /* no server: hosted mode */ }

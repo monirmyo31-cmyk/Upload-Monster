@@ -112,8 +112,8 @@ export async function readPhotos(client, { images, hint }, opts = {}) {
 // ---------- research: after the photos are read, look the car up on the web ----------
 export const RESEARCH_SYSTEM = `You research a used car for a dealership's online ad. Use web search.
 1. Confirm the exact specs for this year, make, model and trim: engine, horsepower, transmission, drivetrain, fuel, seats, and the main standard features of that trim. Prefer the maker's site, Edmunds, KBB, Cars.com or MotorTrend.
-2. Find current asking prices of comparable cars for sale (same model, close years and trim, similar mileage), nearest the dealership's area first. Note each listing's price, mileage and where you found it.
-3. Suggest a competitive asking price from those comparables, adjusted for this car's mileage and visible condition.
+2. Find current asking prices of comparable cars for sale (same model, close years and trim, similar mileage), nearest the dealership first. Include the dealership's own listed prices for similar cars if you can find them (Cars.com, KBB, CarGurus dealer pages), because new ads should match how this dealer prices its lot. Note each listing's price, mileage and where you found it.
+3. Suggest a competitive asking price from those comparables, adjusted for this car's mileage and visible condition. If the dealer's own similar cars are priced below typical retail, follow the dealer's pricing and say so in price_reason.
 If the photos' trim guess looks wrong for that year, say what trim it most likely is.
 Finish with ONLY one JSON object, no other text after it, with exactly these keys:
 {"trim": string|null, "trim_changed": boolean, "engine": string|null, "hp": integer|null, "transmission": string|null,
@@ -126,7 +126,7 @@ export async function researchCar(client, { car, area }, opts = {}) {
   const ask = `Car: ${[car.year, car.make, car.model, car.trim].filter(Boolean).join(' ')}` +
     (car.mileage ? `, ${car.mileage} miles` : '') + (car.extColor ? `, ${car.extColor}` : '') + (car.drivetrain ? `, ${car.drivetrain}` : '') +
     `.\nWhat the photos showed: ${car.summary || 'n/a'}. Trim clues: ${(car.trim_clues || []).join(', ') || 'none'}. Condition notes: ${(car.condition_notes || []).join('; ') || 'none'}.` +
-    `\nDealership area: ${area || 'United States'}.`;
+    `\nDealership: ${area || 'United States'}.`;
   const params = {
     model,
     max_tokens: 16000,
