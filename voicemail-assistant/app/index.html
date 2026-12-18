@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f4e79">
+  <title>Call Assistant</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1 id="title">Call Assistant</h1>
+    <button id="refresh" class="ghost" hidden aria-label="Refresh">Refresh</button>
+  </header>
+
+  <main id="login" class="view" hidden>
+    <p>Sign in with your business ID and the key you were given.</p>
+    <form id="loginForm">
+      <label>Business ID <input name="businessId" autocapitalize="off" autocomplete="username" required></label>
+      <label>Key <input name="key" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Sign in</button>
+      <p class="error" id="loginError"></p>
+    </form>
+  </main>
+
+  <main id="inbox" class="view" hidden></main>
+  <main id="bookings" class="view" hidden></main>
+  <main id="business" class="view" hidden></main>
+  <main id="setup" class="view" hidden></main>
+
+  <nav id="tabs" hidden>
+    <button data-view="inbox">Messages</button>
+    <button data-view="bookings">Bookings</button>
+    <button data-view="business">Business</button>
+    <button data-view="setup">Setup</button>
+  </nav>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

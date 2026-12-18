@@ -1,5 +1,7 @@
 # Upload Monster
 
+> Also in this repo: [`voicemail-assistant/`](voicemail-assistant/), an AI answering service for missed calls.
+
 **Live app (free, GitHub Pages):** https://monirmyo31-cmyk.github.io/Upload-Monster/
 On a phone, open it and choose "Add to Home Screen". Add your Claude API key once in Settings so it can read photos.
 

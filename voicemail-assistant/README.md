@@ -1,0 +1,92 @@
+# AI answering service for missed calls
+
+When a business owner doesn't pick up their cell, the call goes to an AI assistant
+that knows the business. It answers questions, takes messages, and books visits,
+then texts the owner right away. The owner sees everything in a phone app.
+
+First business: **M&A Advanced Repair & Service** (Brunswick, Ohio). The same server
+and app run any number of businesses: each one is a profile, not a separate app.
+
+## How a call flows
+
+```
+Customer calls the owner's cell (Verizon, T-Mobile, AT&T...)
+      │  owner doesn't answer
+      ▼
+Carrier "forward when unanswered" ──► the business's AI number (Twilio)
+      │
+      ▼
+Twilio ConversationRelay (speech-to-text and text-to-speech)
+      │  text over a websocket
+      ▼
+This server ──► Claude, with the business profile and tools:
+                 check_availability · book_appointment · take_message · end_call
+      │
+      ├─► saves messages, bookings and transcripts
+      └─► texts the owner (URGENT for emergencies)
+```
+
+The owner keeps their own number. Nothing is installed on the phone for calls to
+work: forwarding is a carrier feature turned on with a dial code
+(Verizon `*71` + number, T-Mobile `**61*1` + number + `#`) or in Android's
+Phone settings. The app's Setup tab has tap-to-dial buttons for each carrier.
+
+## The owner app
+
+An installable web app (Chrome on Android: menu > "Install app"). It has four tabs:
+
+- **Messages**: who called, their number (tap to call back), what they need, urgent first, with the call transcript.
+- **Bookings**: visits the assistant booked as requests. Confirm, mark done, cancel or restore.
+- **Business**: everything the assistant knows and says: greeting, services, hours, emergency policy,
+  booking rules, answers to common questions, and rules. Changes apply on the next call.
+- **Setup**: the AI number and forwarding codes for each carrier.
+
+The owner signs in with the business ID and a key (`npm run show-key` prints it).
+
+## Run it
+
+Needs Node.js 20.12+.
+
+```bash
+cd voicemail-assistant
+npm install
+cp .env.example .env     # fill in PUBLIC_URL, ANTHROPIC_API_KEY, Twilio keys
+npm start                # prints the app URL and each business's key on first run
+npm test
+```
+
+### Going live for a business
+
+1. **Host the server** somewhere with HTTPS (Render, Railway, Fly.io, a VPS). Set `PUBLIC_URL` to it.
+   For a quick trial, run it locally behind a tunnel such as ngrok.
+2. **Twilio**: create an account, buy a local number (e.g. a 330 or 216 number for M&A),
+   and in Twilio's console turn on the "Predictive and Generative AI/ML Features Addendum",
+   which ConversationRelay needs.
+3. On the number, set **A call comes in** to Webhook, `POST https://<your server>/voice/incoming`.
+4. Put the number in the business profile (`aiNumber` in `data/<id>/profile.json`, as `+1...`).
+5. **Texts to the owner**: US carriers require A2P 10DLC registration for business texting from a
+   Twilio number. Register it in Twilio, or texts may be blocked. Until then everything still shows
+   in the app.
+6. Owner opens the app, Setup tab, taps their carrier's "Turn on" button, presses call.
+7. Test: call the owner's cell from another phone and let it ring.
+
+### Adding another business
+
+```bash
+npm run new-business -- joes-plumbing "Joe's Plumbing" "Joe" 4405551234 +14405550000
+```
+
+It prints a sign-in key. The owner fills in the rest in the Business tab. Each business needs its
+own Twilio number, because the number that was called is how the server knows which business it is.
+
+## Notes
+
+- **Model**: `claude-opus-5-5` at low effort, with server-side fallback if a request is declined.
+  For faster replies on calls, set `AI_MODEL=claude-haiku-5-5` and compare.
+- **Data** lives in `data/` as JSON files per business (calls, messages, bookings, profile, key).
+  That's fine for a handful of businesses; move to a database before selling it widely.
+- **Security**: with `TWILIO_AUTH_TOKEN` set, the server rejects webhooks and call websockets that
+  aren't signed by Twilio. App keys are per business.
+- **Recording/consent**: Ohio is a one-party consent state, but the transcript is kept in the app.
+  If businesses in all-party states (e.g. California, Pennsylvania) use it, add a line to the greeting
+  such as "this call may be transcribed".
