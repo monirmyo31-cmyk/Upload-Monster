@@ -1,0 +1,239 @@
+// One live phone call: talks with Claude and runs its tools.
+import { businessPrompt, callPrompt } from "./prompt.mjs";
+import { openWindows, isWindowOpen } from "./availability.mjs";
+import { speakable } from "./time.mjs";
+import { newId, normalize } from "./store.mjs";
+
+export const DEFAULT_MODEL = "claude-opus-5-5";
+
+const tool = (name, description, properties) => ({
+  name, description, strict: true,
+  input_schema: { type: "object", properties, required: Object.keys(properties), additionalProperties: false },
+});
+
+export const TOOLS = [
+  tool("check_availability",
+    "Lists open arrival windows for a service visit. Call before offering any time.",
+    { preferred_date: { type: "string", description: "YYYY-MM-DD the caller asked for, or empty string for the soonest" } }),
+  tool("book_appointment",
+    "Books a visit in a window that check_availability returned, after the caller confirmed the details.",
+    {
+      customer_name: { type: "string" },
+      callback_number: { type: "string", description: "Confirmed phone number" },
+      company_name: { type: "string", description: "The caller's company, or empty string" },
+      service_address: { type: "string", description: "Where the visit is, or empty string if not needed" },
+      problem: { type: "string", description: "Equipment and what's wrong, in the caller's words" },
+      window_start: { type: "string", description: "The start value of the chosen window, exactly as returned" },
+      urgent: { type: "boolean" },
+    }),
+  tool("take_message",
+    "Saves a message for the owner and texts it to them.",
+    {
+      caller_name: { type: "string" },
+      callback_number: { type: "string" },
+      message: { type: "string", description: "What the caller wants, with any details they gave" },
+      urgent: { type: "boolean", description: "True for emergencies or anything that can't wait" },
+    }),
+  tool("end_call", "Hangs up after you have said goodbye.", {}),
+];
+
+const FALLBACK_LINE = (b) =>
+  `Sorry, I'm having trouble on my end. Please leave your name and number and ${b.ownerName || "we"} will call you back.`;
+
+export class CallSession {
+  /**
+   * @param o.client   Anthropic client (or a fake with the same beta.messages.stream)
+   * @param o.store    Store
+   * @param o.business business profile
+   * @param o.call     { callSid, from, callerName }
+   * @param o.send     (msg) => void, sends a ConversationRelay message
+   * @param o.notify   async (business, text) => void, texts the owner
+   */
+  constructor(o) {
+    Object.assign(this, o);
+    this.model = o.model || DEFAULT_MODEL;
+    this.now = o.now || (() => new Date());
+    this.messages = [];
+    this.transcript = [];
+    this.outcomes = [];
+    this.ending = false;
+    this.chain = Promise.resolve();
+    this.current = null;
+    this.record = {
+      id: newId("call"), callSid: o.call.callSid, from: normalize(o.call.from) || o.call.from || "",
+      callerName: o.call.callerName || "", startedAt: this.now().toISOString(), transcript: this.transcript,
+    };
+    this.system = [
+      { type: "text", text: businessPrompt(o.business), cache_control: { type: "ephemeral" } },
+      { type: "text", text: callPrompt(o.business, this.record, this.now()) },
+    ];
+    this.transcript.push({ who: "assistant", text: o.business.greeting });
+  }
+
+  /** The caller said something. Turns run one at a time. */
+  onPrompt(text) {
+    this.transcript.push({ who: "caller", text });
+    this.chain = this.chain.then(() => this.turn(text)).catch((e) => {
+      console.error("[call] turn failed:", e);
+      this.say(FALLBACK_LINE(this.business), true);
+    });
+    return this.chain;
+  }
+
+  /** The caller talked over us: stop the reply that's being spoken. */
+  onInterrupt(spokenSoFar) {
+    if (this.current) this.current.abort();
+    const last = this.transcript.at(-1);
+    if (last?.who === "assistant" && spokenSoFar) last.text = spokenSoFar + " [interrupted]";
+  }
+
+  say(token, last) {
+    this.send({ type: "text", token, last });
+  }
+
+  async turn(text) {
+    // Merge with the previous user message if the last turn was cut off before Claude answered.
+    const prev = this.messages.at(-1);
+    if (prev?.role === "user" && typeof prev.content === "string") prev.content += " " + text;
+    else this.messages.push({ role: "user", content: text });
+
+    let spoken = "";
+    for (let step = 0; step < 6; step++) {
+      const stream = this.client.beta.messages.stream({
+        model: this.model,
+        max_tokens: 2000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "low" },
+        system: this.system,
+        tools: TOOLS,
+        messages: this.messages,
+      });
+      this.current = stream;
+      stream.on("text", (delta) => {
+        spoken += delta;
+        this.say(delta, false);
+      });
+      let msg;
+      try {
+        msg = await stream.finalMessage();
+      } catch (e) {
+        if (stream.aborted || e?.name === "APIUserAbortError") {
+          // Interrupted: keep what was said so far as the assistant's turn.
+          if (spoken) this.messages.push({ role: "assistant", content: spoken });
+          this.current = null;
+          return;
+        }
+        throw e;
+      } finally {
+        this.current = null;
+      }
+
+      if (msg.stop_reason === "refusal") {
+        const line = `Sorry, I can't help with that. I can take a message for ${this.business.ownerName || "the owner"} if you like.`;
+        this.messages.push({ role: "assistant", content: line });
+        this.say(line, false);
+        spoken += line;
+        break;
+      }
+
+      this.messages.push({ role: "assistant", content: msg.content });
+      const uses = msg.content.filter((b) => b.type === "tool_use");
+      if (msg.stop_reason !== "tool_use" || !uses.length) break;
+
+      const results = [];
+      for (const u of uses) {
+        let out, isError = false;
+        try {
+          out = await this.runTool(u.name, u.input || {});
+        } catch (e) {
+          out = `Error: ${e.message}`;
+          isError = true;
+        }
+        results.push({ type: "tool_result", tool_use_id: u.id, content: typeof out === "string" ? out : JSON.stringify(out), is_error: isError });
+      }
+      this.messages.push({ role: "user", content: results });
+    }
+
+    this.say("", true);
+    if (spoken.trim()) this.transcript.push({ who: "assistant", text: spoken.trim() });
+    if (this.ending) this.hangUpAfter(spoken);
+  }
+
+  hangUpAfter(spoken) {
+    // Give text-to-speech time to finish the goodbye before ending.
+    const words = spoken.trim().split(/\s+/).filter(Boolean).length;
+    setTimeout(() => this.send({ type: "end", handoffData: JSON.stringify({ reason: "assistant-ended" }) }),
+      Math.min(8000, 1200 + words * 380));
+  }
+
+  async runTool(name, input) {
+    const b = this.business;
+    const tz = b.timezone;
+    if (name === "check_availability") {
+      if (!b.appointments?.enabled) return "Booking is turned off. Take a message instead.";
+      const { appointments } = this.store.records(b.id);
+      const wins = openWindows(b, appointments, this.now(), {
+        fromDate: /^\d{4}-\d{2}-\d{2}$/.test(input.preferred_date) ? input.preferred_date : undefined,
+        limit: 6,
+      });
+      if (!wins.length) return "No open windows in the booking range. Offer to take a message so the owner can schedule.";
+      return wins.map(({ start, label }) => ({ start, label }));
+    }
+
+    if (name === "book_appointment") {
+      if (!b.appointments?.enabled) return "Booking is turned off. Take a message instead.";
+      const start = new Date(input.window_start);
+      if (isNaN(start)) return "Error: window_start must be a start value from check_availability.";
+      const appt = await this.store.update(b.id, (rec) => {
+        if (!isWindowOpen(b, rec.appointments, start.toISOString(), this.now())) return null;
+        const a = {
+          id: newId("appt"), status: "requested", createdAt: this.now().toISOString(), callId: this.record.id,
+          customerName: input.customer_name, phone: normalize(input.callback_number) || input.callback_number,
+          company: input.company_name, address: input.service_address, problem: input.problem,
+          urgent: !!input.urgent, windowStart: start.toISOString(),
+          windowEnd: new Date(start.getTime() + (b.appointments.windowMinutes || 120) * 60000).toISOString(),
+        };
+        rec.appointments.push(a);
+        return a;
+      });
+      if (!appt) return "That window was just taken or is no longer available. Call check_availability again.";
+      this.outcomes.push({ type: "appointment", id: appt.id });
+      await this.notify(b, `${appt.urgent ? "URGENT " : ""}New booking: ${speakable(start, tz)}. ${appt.customerName}${appt.company ? ` (${appt.company})` : ""}, ${appt.phone}. ${appt.address}. ${appt.problem}`);
+      return `Booked for ${speakable(start, tz)}. Tell the caller ${b.ownerName || "the owner"} will confirm.`;
+    }
+
+    if (name === "take_message") {
+      const m = {
+        id: newId("msg"), createdAt: this.now().toISOString(), callId: this.record.id, read: false,
+        callerName: input.caller_name, phone: normalize(input.callback_number) || input.callback_number,
+        message: input.message, urgent: !!input.urgent,
+      };
+      await this.store.update(b.id, (rec) => { rec.messages.push(m); });
+      this.outcomes.push({ type: "message", id: m.id });
+      await this.notify(b, `${m.urgent ? "URGENT " : ""}Message from ${m.callerName || "a caller"} (${m.phone}): ${m.message}`);
+      return "Message saved and sent to the owner.";
+    }
+
+    if (name === "end_call") {
+      this.ending = true;
+      return "The call will end after your goodbye. Don't say anything else after it.";
+    }
+    throw new Error(`unknown tool ${name}`);
+  }
+
+  /** Called when the call is over. Saves the call and reports a hang-up with nothing left. */
+  async finish() {
+    if (this.finished) return;
+    this.finished = true;
+    if (this.current) this.current.abort();
+    await this.chain.catch(() => {});
+    const rec = { ...this.record, endedAt: this.now().toISOString(), outcomes: this.outcomes };
+    await this.store.update(this.business.id, (r) => { r.calls.push(rec); });
+    if (!this.outcomes.length && this.business.notifySms !== false) {
+      const said = this.transcript.filter((t) => t.who === "caller").map((t) => t.text).join(" ").slice(0, 300);
+      await this.notify(this.business, `Missed call from ${rec.from || "unknown number"}, no message left.${said ? ` They said: "${said}"` : ""}`);
+    }
+    return rec;
+  }
+}

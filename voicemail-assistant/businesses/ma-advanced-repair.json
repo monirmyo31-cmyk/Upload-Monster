@@ -1,0 +1,54 @@
+{
+  "id": "ma-advanced-repair",
+  "businessName": "M&A Advanced Repair & Service",
+  "legalName": "M&A Advanced Repair and Service, LLC",
+  "ownerName": "Magdy",
+  "ownerFullName": "Magdy Abdelshahid",
+  "ownerCell": "+12162150863",
+  "aiNumber": "",
+  "website": "https://maadvancedrepair.com",
+  "location": "Brunswick, Ohio",
+  "serviceArea": "Greater Cleveland and Northeast Ohio",
+  "timezone": "America/New_York",
+  "businessType": "Commercial and residential HVAC, refrigeration and restaurant equipment repair",
+  "about": "Family-run repair company started in 2017. Licensed and insured, certified technicians, 5-star rated, BBB accredited. Serves restaurants, cafes, bars, retail stores, light industrial spaces, homes, condos and apartments.",
+  "services": [
+    "Heating and cooling: AC repair, furnace repair and installation, thermostat upgrades",
+    "Commercial HVAC-R: rooftop units, mini splits, full system maintenance",
+    "Refrigeration: walk-in coolers and freezers, reach-ins, prep tables, ice machines, diagnostics",
+    "Restaurant equipment: fryers, ovens, griddles, steamers and more",
+    "Parts and preventive maintenance plans"
+  ],
+  "hours": {
+    "mon": [["07:00", "16:30"]],
+    "tue": [["07:00", "16:30"]],
+    "wed": [["07:00", "16:30"]],
+    "thu": [["07:00", "16:30"]],
+    "fri": [["07:00", "18:00"]],
+    "sat": [["07:00", "12:30"]],
+    "sun": []
+  },
+  "emergencyService": "24/7 emergency service is available, for example a walk-in cooler or freezer that is down, no heat in winter, or no AC in a heat wave. For an emergency, take the details and mark the message urgent: Magdy gets a text right away and calls back.",
+  "appointments": {
+    "enabled": true,
+    "kind": "service visit at the customer's location",
+    "windowMinutes": 120,
+    "daysAhead": 7,
+    "minNoticeHours": 2,
+    "maxPerWindow": 1,
+    "needsAddress": true
+  },
+  "faqs": [
+    { "q": "How much is a service call?", "a": "Pricing depends on the equipment and the problem. Magdy gives a fair, upfront quote before any work starts, and quotes are free." },
+    { "q": "Do you have any deals?", "a": "First-time customers get 20% off their first service." },
+    { "q": "What brands do you work on?", "a": "All major HVAC, refrigeration and commercial kitchen equipment brands, and we carry parts for them." },
+    { "q": "Are you licensed and insured?", "a": "Yes, licensed and insured, with certified technicians." }
+  ],
+  "rules": [
+    "Never promise an exact price. Say Magdy will give a quote.",
+    "Never promise a same-day visit unless it is an emergency, and even then say Magdy will call back to confirm."
+  ],
+  "greeting": "Hi, you've reached M&A Advanced Repair and Service. Magdy is on a job right now and can't pick up. I'm his assistant. I can take a message, answer questions, or book a service visit. How can I help?",
+  "voice": "",
+  "notifySms": true
+}
