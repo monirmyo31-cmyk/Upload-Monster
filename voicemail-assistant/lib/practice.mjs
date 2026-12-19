@@ -35,12 +35,16 @@ export class PracticeCalls {
       business,
       call: { callSid: "practice-" + id, from: "+10000000000", callerName: "Practice call" },
       send: (m) => {
-        if (m.type === "text") entry.out.push(m.token);
+        if (m.type === "text") {
+          entry.out.push(m.token);
+          entry.onToken?.(m.token, m.last);
+        }
         if (m.type === "end") entry.ended = true;
       },
       // Show what would have been texted instead of sending it.
       notify: async (_b, text) => { entry.notes.push(text); },
     });
+    entry.session.turnMode = "none"; // the app already waits for the owner to finish talking
     this.calls.set(id, entry);
     return { id, greeting: business.greeting };
   }
@@ -52,13 +56,27 @@ export class PracticeCalls {
     return e;
   }
 
-  /** Caller says something; resolves with the assistant's full reply. */
-  async say(id, businessId, text) {
+  /**
+   * Caller says something; resolves with the assistant's full reply.
+   * onSentence(text) gets each sentence as soon as it's written, so the app can start speaking.
+   */
+  async say(id, businessId, text, onSentence) {
     const e = this.get(id, businessId);
     if (!e) return null;
     e.out = [];
     e.notes = [];
+    let buf = "";
+    e.onToken = (tok, last) => {
+      buf += tok;
+      let m;
+      while ((m = buf.match(/^([\s\S]*?[.!?])(\s+)/))) {
+        if (m[1].trim()) onSentence?.(m[1].trim());
+        buf = buf.slice(m[0].length);
+      }
+      if (last && buf.trim()) { onSentence?.(buf.trim()); buf = ""; }
+    };
     await e.session.onPrompt(text);
+    e.onToken = null;
     const willEnd = e.session.ending;
     return { reply: e.out.join("").trim(), ended: willEnd, wouldText: e.notes };
   }

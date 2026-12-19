@@ -3,6 +3,7 @@ import { businessPrompt, callPrompt } from "./prompt.mjs";
 import { openWindows, isWindowOpen } from "./availability.mjs";
 import { speakable } from "./time.mjs";
 import { newId, normalize } from "./store.mjs";
+import { holdMs } from "./turns.mjs";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
@@ -70,14 +71,37 @@ export class CallSession {
     this.transcript.push({ who: "assistant", text: o.business.greeting });
   }
 
-  /** The caller said something. Turns run one at a time. */
+  /**
+   * The caller said something. We don't answer straight away: if it sounds unfinished
+   * (a breath after "and..."), wait a moment for more. Anything they add before we start
+   * talking is merged into the same turn, and a reply we were still thinking about is
+   * dropped so we never answer half a sentence or talk over them.
+   */
   onPrompt(text) {
     this.transcript.push({ who: "caller", text });
-    this.chain = this.chain.then(() => this.turn(text)).catch((e) => {
-      console.error("[call] turn failed:", e);
-      this.say(FALLBACK_LINE(this.business), true);
-    });
-    return this.chain;
+    this.pending = this.pending ? `${this.pending} ${text}` : text;
+    clearTimeout(this.holdTimer);
+    // They kept talking before we said anything: drop the reply in progress and rethink.
+    if (this.current && !this.spokeThisTurn) {
+      this.restart = true;
+      this.current.abort();
+    }
+    const wait = holdMs(this.pending, this.turnMode || "call");
+    const p = new Promise((r) => (this.waiters ||= []).push(r));
+    const go = () => {
+      const said = this.pending;
+      const waiters = this.waiters;
+      this.pending = "";
+      this.waiters = [];
+      const resolve = () => waiters.forEach((w) => w());
+      this.chain = this.chain.then(() => this.turn(said)).catch((e) => {
+        console.error("[call] turn failed:", e);
+        this.say(FALLBACK_LINE(this.business), true);
+      }).then(resolve);
+    };
+    if (wait > 0) this.holdTimer = setTimeout(go, wait);
+    else go();
+    return p;
   }
 
   /** The caller talked over us: stop the reply that's being spoken. */
@@ -98,6 +122,8 @@ export class CallSession {
     else this.messages.push({ role: "user", content: text });
 
     let spoken = "";
+    this.spokeThisTurn = false;
+    this.restart = false;
     for (let step = 0; step < 6; step++) {
       const stream = this.client.beta.messages.stream({
         model: this.model,
@@ -111,7 +137,9 @@ export class CallSession {
       });
       this.current = stream;
       stream.on("text", (delta) => {
+        if (this.pending) return stream.abort(); // they started talking again
         spoken += delta;
+        this.spokeThisTurn = true;
         this.say(delta, false);
       });
       let msg;
@@ -120,7 +148,12 @@ export class CallSession {
       } catch (e) {
         if (stream.aborted || e?.name === "APIUserAbortError") {
           // Interrupted: keep what was said so far as the assistant's turn.
-          if (spoken) this.messages.push({ role: "assistant", content: spoken });
+          // If nothing was said yet, the caller's words merge into their next prompt.
+          if (spoken) {
+            this.messages.push({ role: "assistant", content: spoken });
+            this.say("", true);
+            this.transcript.push({ who: "assistant", text: spoken.trim() + " [cut off]" });
+          }
           this.current = null;
           return;
         }
