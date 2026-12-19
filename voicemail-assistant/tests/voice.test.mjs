@@ -8,7 +8,7 @@ import { maProfile, tempStore, fakeClient, text } from "./helpers.mjs";
 test("voice string is shared by Twilio and practice calls", () => {
   const b = maProfile();
   assert.match(relayTwiml({ wsUrl: "wss://x", actionUrl: "https://x", business: b }), /ttsProvider="ElevenLabs" voice="dI86NuM8tNJHpz7JnltZ-flash_v2_5-1.2_0.5_0.75"/);
-  assert.match(relayTwiml({ wsUrl: "wss://x", actionUrl: "https://x", business: b }), /turnDetection="true" turnMinSilence="500" speechTimeout="2000"/);
+  assert.match(relayTwiml({ wsUrl: "wss://x", actionUrl: "https://x", business: b }), /turnDetection="true" turnMinSilence="400" speechTimeout="1500"/);
   assert.deepEqual(parseVoice(b.voice), { voiceId: "dI86NuM8tNJHpz7JnltZ", modelId: "eleven_flash_v2_5", settings: { speed: 1.2, stability: 0.5, similarity_boost: 0.75 } });
   assert.equal(parseVoice("XrExE9yKIg1WjnnlVkGX-1.1_0.6_0.8").settings.speed, 1.1);
 });

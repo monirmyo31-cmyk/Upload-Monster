@@ -81,6 +81,16 @@ export class CallSession {
       { type: "text", text: `${callPrompt(o.business, this.record, this.now())}\nYour greeting (already spoken): "${this.greeting}"\n\n${contactPrompt(this.contact)}` },
     ];
     this.transcript.push({ who: "assistant", text: this.greeting });
+    if (o.warm) this.warmUp();
+  }
+
+  /** While the greeting plays, send a tiny request so the connection and prompt cache are warm for the first reply. */
+  warmUp() {
+    this.client.beta.messages.create({
+      model: this.model, max_tokens: 1, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+      output_config: { effort: "low" }, system: this.system, tools: TOOLS,
+      messages: [{ role: "user", content: "(call connected)" }],
+    }).catch(() => {});
   }
 
   /**

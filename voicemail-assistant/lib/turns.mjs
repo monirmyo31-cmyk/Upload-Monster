@@ -28,5 +28,5 @@ export function holdMs(text, mode = "call") {
   if (mode === "none") return 0;
   const shape = turnShape(text);
   if (mode === "practice") return { complete: 900, unclear: 1500, incomplete: 2600 }[shape];
-  return { complete: 0, unclear: 400, incomplete: 1500 }[shape];
+  return { complete: 0, unclear: 0, incomplete: 1100 }[shape];
 }

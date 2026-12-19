@@ -104,7 +104,7 @@ wss.on("connection", (ws) => {
       const business = id && store.hasBusiness(id) ? store.getProfile(id) : store.findByNumber(m.to);
       if (!business) return ws.close();
       session = new CallSession({
-        client: anthropic(), store, business, model: MODEL, send: sendMsg, notify: notifyOwner,
+        client: anthropic(), store, business, model: MODEL, send: sendMsg, notify: notifyOwner, warm: true,
         call: { callSid: m.callSid, from: m.from, callerName: m.callerName },
       });
     } else if (m.type === "prompt" && session) {
