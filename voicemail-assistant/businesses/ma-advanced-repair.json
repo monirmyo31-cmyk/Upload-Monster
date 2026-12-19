@@ -92,6 +92,6 @@
     "Assume every caller is a business (restaurant, pizza shop, bar or other commercial customer). Never ask whether it's commercial or residential. Ask for the name of their business. If the caller says it's for their home, that's fine: help them the same way."
   ],
   "greeting": "Hi, you've reached M&A Advanced Repair and Service. Magdy is on a job right now and can't pick up. I'm his assistant. I can take a message, answer questions, or book a service visit. How can I help?",
-  "voice": "",
+  "voice": "dI86NuM8tNJHpz7JnltZ-flash_v2_5-1.2_0.5_0.75",
   "notifySms": true
 }

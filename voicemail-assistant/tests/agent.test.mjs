@@ -13,6 +13,7 @@ function session(script, now = new Date("2026-12-18T23:00:00Z")) {
     send: (m) => sent.push(m), notify: async (_b, t) => { texts.push(t); },
     call: { callSid: "CA1", from: "+12165550123" },
   });
+  s.turnMode = "none";
   return { s, store, sent, texts, client };
 }
 
@@ -94,4 +95,19 @@ test("a failing API call still answers the caller", async () => {
   await s.onPrompt("hello?");
   console.error = err;
   assert.match(spoken(sent), /leave your name and number/);
+});
+
+test("waits out a breath and answers the whole thought once", async () => {
+  const { store } = tempStore();
+  const business = store.getProfile("ma-advanced-repair");
+  const client = fakeClient([[text("Got it, the walk-in's warm. Want me to book a visit?")]]);
+  const sent = [];
+  const s = new CallSession({ client, store, business, send: (m) => sent.push(m), notify: async () => {}, call: { from: "+12165550123" } });
+  const first = s.onPrompt("Yeah so my walk-in cooler is, um");   // sounds unfinished: hold
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(client.calls.length, 0, "didn't jump in during the pause");
+  const second = s.onPrompt("it's not holding temperature.");
+  await Promise.all([first, second]);
+  assert.equal(client.calls.length, 1, "one reply for the whole thought");
+  assert.equal(client.calls[0].messages.at(-1).content, "Yeah so my walk-in cooler is, um it's not holding temperature.");
 });

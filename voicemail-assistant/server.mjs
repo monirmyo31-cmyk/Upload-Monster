@@ -12,6 +12,7 @@ import { relayTwiml, sayTwiml, emptyTwiml, validSignature, sendSms } from "./lib
 import { forwardingSteps, telLink } from "./lib/forwarding.mjs";
 import { hoursText } from "./lib/prompt.mjs";
 import { PracticeCalls } from "./lib/practice.mjs";
+import { parseVoice } from "./lib/voice.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -174,16 +175,24 @@ async function api(req, res, url) {
   }
   if (what === "practice") {
     const pid = parts[4], action = parts[5];
-    if (!pid && req.method === "POST") return json(res, 200, practice.start(store.getProfile(id)));
+    if (!pid && req.method === "POST") {
+      const b = store.getProfile(id);
+      return json(res, 200, { ...practice.start(b), tts: !!(process.env.ELEVENLABS_API_KEY && b.voice) });
+    }
     if (pid && action === "say" && req.method === "POST") {
       const { text } = await readJson(req);
       if (!String(text || "").trim()) return json(res, 400, { error: "Say something first" });
-      const out = await practice.say(pid, id, String(text).trim().slice(0, 1000));
-      return out ? json(res, 200, out) : json(res, 404, { error: "That practice call ended. Start a new one." });
+      if (!practice.get(pid, id)) return json(res, 404, { error: "That practice call ended. Start a new one." });
+      // Streams one JSON line per sentence, then a final line, so the app can talk sooner.
+      res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+      const out = await practice.say(pid, id, String(text).trim().slice(0, 1000), (sentence) => res.write(JSON.stringify({ say: sentence }) + "\n"));
+      res.end(JSON.stringify({ done: true, ...(out || {}) }) + "\n");
+      return;
     }
     if (pid && action === "stop" && req.method === "POST") return json(res, 200, { ok: practice.interrupt(pid, id) });
     if (pid && !action && req.method === "DELETE") return json(res, 200, { ok: practice.end(pid, id) });
   }
+  if (what === "tts" && req.method === "POST") return tts(req, res, store.getProfile(id));
   if (what === "setup" && req.method === "GET") {
     const b = store.getProfile(id);
     return json(res, 200, {
@@ -194,6 +203,25 @@ async function api(req, res, url) {
     });
   }
   json(res, 404, { error: "Not found" });
+}
+
+async function tts(req, res, business) {
+  const key = process.env.ELEVENLABS_API_KEY;
+  const v = parseVoice(business.voice);
+  if (!key || !v.voiceId) return json(res, 501, { error: "No voice set up, the app will use the phone's voice" });
+  const { text } = await readJson(req);
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${v.voiceId}/stream?output_format=mp3_44100_64`, {
+    method: "POST",
+    headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+    body: JSON.stringify({ text: String(text || "").slice(0, 600), model_id: v.modelId, voice_settings: v.settings }),
+  });
+  if (!r.ok || !r.body) {
+    console.error(`[tts] ElevenLabs refused (${r.status}): ${await r.text().catch(() => "")}`);
+    return json(res, 502, { error: "Voice service failed" });
+  }
+  res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
+  for await (const chunk of r.body) res.write(chunk);
+  res.end();
 }
 
 function checkProfile(b) {

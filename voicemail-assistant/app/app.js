@@ -211,7 +211,7 @@ async function renderSetup() {
 // ---------- Practice call ----------
 // Talk to the assistant from the app. Nothing is saved and nobody is texted.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const pc = { id: null, muted: false, speaking: false, waiting: false, listening: false, rec: null, log: [], status: "" };
+const pc = { id: null, queue: [], tts: false, muted: false, speaking: false, waiting: false, listening: false, rec: null, log: [], status: "" };
 
 function renderPractice() {
   const active = !!pc.id;
@@ -238,21 +238,79 @@ function pcStatus(text) {
   if (el) el.textContent = text;
 }
 
-function pcSpeak(text) {
+// Speech queue: sentences are spoken in order as they arrive.
+const PRACTICE_RATE = 1.2;
+let pcVoice = null;
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
+  // Prefer natural-sounding American male voices.
+  const order = [/andrew.*natural/i, /guy.*natural/i, /christopher.*natural/i, /eric.*natural/i, /brian.*natural/i, /natural/i, /\b(david|mark|guy|andrew|eric|brian)\b/i, /google us english/i];
+  for (const re of order) { const v = vs.find((x) => re.test(x.name)); if (v) return v; }
+  return vs[0] || null;
+}
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { pcVoice = pickVoice(); };
+
+function pcQueue(text) {
   pc.log.push({ who: "assistant", text });
   renderPractice();
-  if (!("speechSynthesis" in window)) return pcListen();
-  speechSynthesis.cancel();
+  pc.queue.push(text);
+  if (!pc.speaking) pcNext();
+}
+
+async function pcNext() {
+  const text = pc.queue.shift();
+  if (!text || !pc.id) {
+    pc.speaking = false;
+    if (!pc.waiting) pcListen();
+    return;
+  }
+  pc.speaking = true;
+  pcStopListening();
+  pcStatus("Assistant is talking. Tap Stop to cut it off.");
+  const token = (pc.speakToken = {});
+  const done = () => { if (pc.speakToken === token) pcNext(); };
+  if (pc.tts) {
+    try {
+      const res = await fetch(`/api/b/${auth.businessId}/tts`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.key}` }, body: JSON.stringify({ text }) });
+      if (!res.ok) throw new Error("tts");
+      const url = URL.createObjectURL(await res.blob());
+      if (pc.speakToken !== token) return;
+      const audio = new Audio(url);
+      pc.audio = audio;
+      audio.onended = audio.onerror = () => { URL.revokeObjectURL(url); done(); };
+      await audio.play();
+      return;
+    } catch {
+      pc.tts = false; // fall back to the phone's own voice
+    }
+  }
+  if (!("speechSynthesis" in window)) return done();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
-  pc.speaking = true;
-  pcStatus("Assistant is talking. Tap Stop to cut it off.");
-  u.onend = u.onerror = () => {
-    if (!pc.speaking) return;
-    pc.speaking = false;
-    pcListen();
-  };
+  u.rate = PRACTICE_RATE;
+  pcVoice ||= pickVoice();
+  if (pcVoice) u.voice = pcVoice;
+  u.onend = u.onerror = done;
   speechSynthesis.speak(u);
+}
+
+function pcSilence() {
+  pc.queue = [];
+  pc.speakToken = null;
+  pc.speaking = false;
+  if (pc.audio) { pc.audio.pause(); pc.audio = null; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+// Same idea as the server's lib/turns.mjs: a breath after "and..." isn't the end of a turn.
+const TRAILING = new Set("and but or so because cause cuz if then when while since that which who the a an my our your his her their this these those some any to for of in on at with from about like is are was were it's i'm we're um uh umm uhh er hmm well also just really kind sort maybe i we you".split(" "));
+function holdFor(text) {
+  const t = text.trim().toLowerCase();
+  const last = t.replace(/[.!?]+$/, "").split(/\s+/).pop();
+  if (!t || /[,\-]$/.test(t) || TRAILING.has(last)) return 2600; // mid-sentence: wait longer
+  if (/[?!.]$/.test(t) && t.split(/\s+/).length >= 3) return 900; // sounds finished
+  return 1500;
 }
 
 function pcListen() {
@@ -262,26 +320,44 @@ function pcListen() {
   if (pc.listening) return;
   const rec = new Recognition();
   rec.lang = "en-US";
-  rec.interimResults = false;
-  rec.maxAlternatives = 1;
+  rec.continuous = true;      // keep listening through short pauses
+  rec.interimResults = true;  // know they're still talking
   pc.rec = rec;
   pc.listening = true;
+  pc.heard = "";
   pcStatus("Listening... talk now.");
   rec.onresult = (e) => {
-    const said = e.results[0]?.[0]?.transcript?.trim();
-    if (said) pcSend(said);
+    let final = "", interim = "";
+    for (let i = 0; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript + " ";
+      else interim += e.results[i][0].transcript;
+    }
+    pc.heard = final.trim();
+    clearTimeout(pc.holdTimer);
+    if (interim.trim()) { pcStatus("Listening..."); return; } // still mid-phrase
+    if (!pc.heard) return;
+    // They paused. Wait to see if it's a breath or the end of what they wanted to say.
+    pc.holdTimer = setTimeout(() => {
+      const said = pc.heard;
+      if (said && pc.listening) pcSend(said);
+    }, holdFor(pc.heard));
   };
   rec.onerror = (e) => { if (e.error === "not-allowed") pcStatus("Allow the microphone to talk, or type below."); };
   rec.onend = () => {
     pc.listening = false;
     pc.rec = null;
-    // Keep listening through silence until the owner mutes or hangs up.
-    if (pc.id && !pc.muted && !pc.waiting && !pc.speaking) setTimeout(pcListen, 300);
+    // The browser stops after long silence; start again unless muted, waiting or talking.
+    if (pc.id && !pc.muted && !pc.waiting && !pc.speaking) {
+      if (pc.heard) { clearTimeout(pc.holdTimer); const said = pc.heard; pc.heard = ""; return pcSend(said); }
+      setTimeout(pcListen, 300);
+    }
   };
   try { rec.start(); } catch { pc.listening = false; }
 }
 
 function pcStopListening() {
+  clearTimeout(pc.holdTimer);
+  pc.heard = "";
   if (pc.rec) { pc.rec.onend = null; pc.rec.abort(); }
   pc.rec = null;
   pc.listening = false;
@@ -292,18 +368,43 @@ async function pcSend(text) {
   pcStopListening();
   pc.log.push({ who: "caller", text });
   pc.waiting = true;
+  pc.cutOff = false;
   renderPractice();
   pcStatus("Assistant is thinking...");
   const id = pc.id;
   try {
-    const r = await api(`practice/${id}/say`, { method: "POST", body: JSON.stringify({ text }) });
-    if (pc.id !== id) return; // hung up meanwhile
+    const res = await fetch(`/api/b/${auth.businessId}/practice/${id}/say`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.key}` }, body: JSON.stringify({ text }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Something went wrong");
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", final = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        const m = JSON.parse(line);
+        if (pc.id !== id) return; // hung up meanwhile
+        if (m.say && !pc.cutOff) pcQueue(m.say);
+        if (m.done) final = m;
+      }
+    }
+    if (pc.id !== id) return;
     pc.waiting = false;
-    if (pc.cutOff) { pc.cutOff = false; for (const n of r.wouldText) pc.log.push({ who: "note", text: n }); renderPractice(); return pcListen(); }
-    for (const n of r.wouldText) pc.log.push({ who: "note", text: n });
-    if (r.reply) pcSpeak(r.reply); else pcListen();
-    if (r.ended) pcStatus("The assistant ended the call.");
-    if (r.ended) setTimeout(() => pc.id === id && pcHangUp(), 4000);
+    for (const n of final?.wouldText || []) pc.log.push({ who: "note", text: n });
+    renderPractice();
+    pc.cutOff = false;
+    if (!pc.speaking) pcListen();
+    if (final?.ended) {
+      pcStatus("The assistant ended the call.");
+      const wait = () => (pc.id === id && (pc.speaking ? setTimeout(wait, 500) : pcHangUp()));
+      setTimeout(wait, 1000);
+    }
   } catch (e) {
     pc.waiting = false;
     pcStatus(e.message);
@@ -313,16 +414,15 @@ async function pcSend(text) {
 
 async function pcStart() {
   const r = await api("practice", { method: "POST" });
-  Object.assign(pc, { id: r.id, muted: false, log: [], waiting: false, cutOff: false });
-  pcSpeak(r.greeting);
+  Object.assign(pc, { id: r.id, tts: r.tts, muted: false, log: [], queue: [], waiting: false, cutOff: false });
+  pcQueue(r.greeting);
 }
 
 function pcStop() {
   // Cut the assistant off mid-sentence, then hand the turn back to you.
-  if (pc.speaking) { pc.speaking = false; speechSynthesis.cancel(); }
+  pcSilence();
   if (pc.waiting) {
     pc.cutOff = true;
-    pc.waiting = false;
     api(`practice/${pc.id}/stop`, { method: "POST" }).catch(() => {});
   }
   pcListen();
@@ -341,9 +441,8 @@ function pcToggleMute() {
 function pcHangUp() {
   const id = pc.id;
   pc.id = null;
-  pc.speaking = false;
   pc.waiting = false;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  pcSilence();
   pcStopListening();
   if (id) api(`practice/${id}`, { method: "DELETE" }).catch(() => {});
   pc.log.push({ who: "note", text: "Call ended." });

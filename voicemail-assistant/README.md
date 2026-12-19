@@ -82,8 +82,18 @@ own Twilio number, because the number that was called is how the server knows wh
 
 ## Notes
 
-- **Model**: `claude-opus-5-5` at low effort, with server-side fallback if a request is declined.
-  For faster replies on calls, set `AI_MODEL=claude-haiku-5-5` and compare.
+- **Model**: `AI_MODEL=claude-haiku-5-5` (in `.env.example`) answers fastest. Without it the server uses
+  `claude-opus-5-5` at low effort, which is smarter but slower to reply.
+- **Voice**: each profile's `voice` is an ElevenLabs voice in Twilio's format
+  `<voiceId>-<model>-<speed>_<stability>_<similarity>`. M&A uses "Mark", a casual American male,
+  at speed 1.2 (Twilio's maximum). With `ELEVENLABS_API_KEY` set, practice calls use the same voice;
+  otherwise the browser's best American male voice at 1.2x. If Twilio rejects a library voice on a
+  real call, pick one from Twilio's list of ElevenLabs voices.
+- **Turn-taking**: the assistant waits out breath pauses. On real calls Twilio's turn detection decides
+  when the caller is done, "uh-huh" doesn't interrupt, and the server waits longer when the last words
+  sound unfinished ("and...", "um"). Anything the caller adds before the assistant starts talking is
+  merged into one reply, and if the caller talks, the assistant stops. Practice calls do the same in
+  the app.
 - **Data** lives in `data/` as JSON files per business (calls, messages, bookings, profile, key).
   That's fine for a handful of businesses; move to a database before selling it widely.
 - **Security**: with `TWILIO_AUTH_TOKEN` set, the server rejects webhooks and call websockets that
