@@ -17,7 +17,7 @@ test("Twilio signature check", () => {
 
 test("TwiML escapes the greeting and passes the business", () => {
   const xml = relayTwiml({ wsUrl: "wss://x/relay", actionUrl: "https://x/voice/after", business: maProfile() });
-  assert.match(xml, /welcomeGreeting="Hi, thanks for calling M&amp;A Advanced Repair and Service, this is Tom/);
+  assert.match(xml, /welcomeGreeting="Hi, you&apos;ve reached M&amp;A Advanced/);
   assert.match(xml, /<Parameter name="businessId" value="ma-advanced-repair"\/>/);
 });
 

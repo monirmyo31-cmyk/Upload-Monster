@@ -16,7 +16,7 @@ if (store.hasBusiness(id)) {
   process.exit(1);
 }
 store.createBusiness({
-  id, assistantName: "", businessName, ownerName, ownerFullName: ownerName,
+  id, businessName, ownerName, ownerFullName: ownerName,
   ownerCell: normalize(ownerCell), aiNumber: normalize(aiNumber),
   website: "", location: "", serviceArea: "", timezone: "America/New_York",
   businessType: "", about: "", services: [],
@@ -24,19 +24,6 @@ store.createBusiness({
   emergencyService: "",
   appointments: { enabled: true, kind: "appointment", windowMinutes: 60, daysAhead: 14, minNoticeHours: 2, maxPerWindow: 1, needsAddress: false },
   faqs: [], rules: [],
-  pricing: "",
-  sales: {
-    goal: "Book the appointment on this call. If they won't book, get a name and number for a callback today.",
-    sellingPoints: [],
-    objections: [
-      { objection: "How much does it cost?", responses: [
-        "It depends on what you need, and I'd rather get it right than guess. Let's get you booked and you'll get the exact price before anything is done.",
-      ] },
-      { objection: "I'll think about it", responses: [
-        "No problem. Can I hold a spot for you? If you change your mind, just call and we'll cancel.",
-      ] },
-    ],
-  },
   greeting: `Hi, you've reached ${businessName}. ${ownerName} can't pick up right now. I'm the assistant. I can take a message, answer questions, or book an appointment. How can I help?`,
   voice: "", notifySms: true,
 });
