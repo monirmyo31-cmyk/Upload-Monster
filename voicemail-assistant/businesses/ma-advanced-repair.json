@@ -1,5 +1,6 @@
 {
   "id": "ma-advanced-repair",
+  "assistantName": "Tom",
   "businessName": "M&A Advanced Repair & Service",
   "legalName": "M&A Advanced Repair and Service, LLC",
   "ownerName": "Magdy",
@@ -20,12 +21,42 @@
     "Parts and preventive maintenance plans"
   ],
   "hours": {
-    "mon": [["07:00", "16:30"]],
-    "tue": [["07:00", "16:30"]],
-    "wed": [["07:00", "16:30"]],
-    "thu": [["07:00", "16:30"]],
-    "fri": [["07:00", "18:00"]],
-    "sat": [["07:00", "12:30"]],
+    "mon": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "tue": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "wed": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "thu": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "fri": [
+      [
+        "07:00",
+        "18:00"
+      ]
+    ],
+    "sat": [
+      [
+        "07:00",
+        "12:30"
+      ]
+    ],
     "sun": []
   },
   "emergencyService": "24/7 emergency service is available, for example a walk-in cooler or freezer that is down, no heat in winter, or no AC in a heat wave. For an emergency, take the details and mark the message urgent: Magdy gets a text right away and calls back.",
@@ -39,16 +70,78 @@
     "needsAddress": true
   },
   "faqs": [
-    { "q": "How much is a service call?", "a": "Pricing depends on the equipment and the problem. Magdy gives a fair, upfront quote before any work starts, and quotes are free." },
-    { "q": "Do you have any deals?", "a": "First-time customers get 20% off their first service." },
-    { "q": "What brands do you work on?", "a": "All major HVAC, refrigeration and commercial kitchen equipment brands, and we carry parts for them." },
-    { "q": "Are you licensed and insured?", "a": "Yes, licensed and insured, with certified technicians." }
+    {
+      "q": "How much is a service call?",
+      "a": "Pricing depends on the equipment and the problem. Magdy gives a fair, upfront quote before any work starts, and quotes are free."
+    },
+    {
+      "q": "Do you have any deals?",
+      "a": "First-time customers get 20% off their first service."
+    },
+    {
+      "q": "What brands do you work on?",
+      "a": "All major HVAC, refrigeration and commercial kitchen equipment brands, and we carry parts for them."
+    },
+    {
+      "q": "Are you licensed and insured?",
+      "a": "Yes, licensed and insured, with certified technicians."
+    }
   ],
   "rules": [
     "Never promise an exact price. Say Magdy will give a quote.",
     "Never promise a same-day visit unless it is an emergency, and even then say Magdy will call back to confirm."
   ],
-  "greeting": "Hi, you've reached M&A Advanced Repair and Service. Magdy is on a job right now and can't pick up. I'm his assistant. I can take a message, answer questions, or book a service visit. How can I help?",
+  "greeting": "Hi, thanks for calling M&A Advanced Repair and Service, this is Tom. Magdy's out on a job right now, but I can get you taken care of. What's going on with your equipment?",
   "voice": "",
-  "notifySms": true
+  "notifySms": true,
+  "pricing": "Magdy doesn't quote prices over the phone without seeing the equipment, because the cause decides the price. Quotes are free and given before any work starts. First-time customers get 20% off their first service.",
+  "sales": {
+    "goal": "Book a service visit on this call. If they won't book, get a name and number so Magdy can call back today.",
+    "sellingPoints": [
+      "Licensed and insured, certified technicians, 5-star rated and BBB accredited",
+      "Free, upfront quote before any work starts, so no surprises",
+      "20% off the first service for new customers",
+      "Carries parts for all major brands, so most repairs get done in one visit",
+      "24/7 emergency service for coolers, freezers, heat and AC",
+      "Local owner-run business serving Northeast Ohio since 2017"
+    ],
+    "objections": [
+      {
+        "objection": "How much does it cost? / What do you charge? / How much money?",
+        "responses": [
+          "Honestly, it depends on what's wrong, and I'd rather not guess and be wrong. The good news is the quote is free and you get it before any work starts. Want me to get Magdy out to take a look?",
+          "A bad capacitor and a dead compressor are very different bills, so Magdy looks first and quotes before touching anything. And as a first-time customer you'd get 20% off. What day works best for you?",
+          "I can't give you a fair number without eyes on it, but I can make sure you're not paying for anything you didn't approve. Let's get you on the schedule and Magdy will give you the exact price on site."
+        ]
+      },
+      {
+        "objection": "That's too expensive / I'm getting other quotes",
+        "responses": [
+          "Totally fair to shop around. Just keep in mind the quote here is free and comes with 20% off for first-time customers, so it costs you nothing to compare. Want me to book a time?",
+          "Makes sense. A lot of folks call us after a cheaper fix didn't hold. Magdy's quotes are upfront, so you can compare apples to apples. Should I get you on the schedule?"
+        ]
+      },
+      {
+        "objection": "I'll think about it / I'll call back later",
+        "responses": [
+          "No problem. Can I at least pencil you in? If you change your mind, just call and we'll cancel, no charge.",
+          "Sure thing. Problems like this usually get worse, not better, especially with refrigeration. How about I hold a spot, and Magdy calls to confirm first?"
+        ]
+      },
+      {
+        "objection": "I just want to talk to Magdy / Can he call me?",
+        "responses": [
+          "Absolutely, I'll have him call you. While I have you, I can also lock in a time so you're not waiting on a callback to get on the schedule. Want me to do both?",
+          "He'll call you back. What's the best number, and what should I tell him is going on?"
+        ]
+      },
+      {
+        "objection": "Do you come out today? / How soon can someone come?",
+        "responses": [
+          "Let me check the soonest opening for you right now.",
+          "If it's an emergency, like a cooler or freezer that's down, I'll mark it urgent and Magdy gets a text right away. Otherwise let me grab you the first open window."
+        ]
+      }
+    ]
+  }
 }

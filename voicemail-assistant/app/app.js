@@ -93,6 +93,15 @@ function parseFaqs(text) {
     return q && a ? { q, a } : null;
   }).filter(Boolean);
 }
+const objText = (objs) => (objs || []).map((o) => `When they say: ${o.objection}\n${o.responses.map((r) => `- ${r}`).join("\n")}`).join("\n\n");
+function parseObjections(text) {
+  return text.split(/\n\s*\n/).map((block) => {
+    const ls = block.split("\n").map((l) => l.trim()).filter(Boolean);
+    const objection = ls.find((l) => /^when they say:/i.test(l))?.replace(/^when they say:\s*/i, "");
+    const responses = ls.filter((l) => l.startsWith("-")).map((l) => l.replace(/^-\s*/, "")).filter(Boolean);
+    return objection && responses.length ? { objection, responses } : null;
+  }).filter(Boolean);
+}
 const hoursToText = (r) => (r || []).map(([a, b]) => `${a}-${b}`).join(", ");
 function textToHours(t) {
   if (!t.trim() || /closed/i.test(t)) return [];
@@ -106,6 +115,7 @@ function renderBusiness() {
     <form id="profileForm">
       <h2>Basics</h2>
       <label>Business name <input name="businessName" value="${esc(p.businessName)}" required></label>
+      <label>Assistant's name (what it calls itself) <input name="assistantName" value="${esc(p.assistantName)}"></label>
       <label>Owner's first name (what the assistant calls you) <input name="ownerName" value="${esc(p.ownerName)}"></label>
       <label>Owner's full name <input name="ownerFullName" value="${esc(p.ownerFullName)}"></label>
       <label>Your cell (texts about calls go here) <input name="ownerCell" type="tel" value="${esc(p.ownerCell)}"></label>
@@ -134,6 +144,14 @@ function renderBusiness() {
       <label>Bookings allowed per window <input name="maxPerWindow" type="number" min="1" max="20" value="${ap.maxPerWindow || 1}"></label>
       <label><input type="checkbox" name="needsAddress" ${ap.needsAddress ? "checked" : ""} style="display:inline;width:auto"> Ask for the service address</label>
 
+      <h2>Selling</h2>
+      <p class="muted">How the assistant wins the job. It uses these as angles, in its own words, and switches angles instead of repeating itself.</p>
+      <label>Goal of every call <input name="salesGoal" value="${esc(p.sales?.goal)}"></label>
+      <label>What to say about price <textarea name="pricing">${esc(p.pricing)}</textarea></label>
+      <label>Why customers should pick you (one per line) <textarea name="sellingPoints">${esc(lines(p.sales?.sellingPoints))}</textarea></label>
+      <label>Push-back and answers. Start each with "When they say:", list answers under it starting with "-", blank line between.
+        <textarea name="objections" style="min-height:260px">${esc(objText(p.sales?.objections))}</textarea></label>
+
       <h2>Answers to common questions</h2>
       <p class="muted">Write each as "Q: question" on one line and "A: answer" on the next, with a blank line between.</p>
       <label><textarea name="faqs" style="min-height:200px">${esc(faqText(p.faqs))}</textarea></label>
@@ -150,7 +168,14 @@ async function saveProfile(form) {
   const get = (k) => String(f.get(k) || "").trim();
   const next = {
     ...profile,
-    businessName: get("businessName"), ownerName: get("ownerName"), ownerFullName: get("ownerFullName"),
+    businessName: get("businessName"), assistantName: get("assistantName"), pricing: get("pricing"),
+    sales: {
+      ...profile.sales,
+      goal: get("salesGoal"),
+      sellingPoints: get("sellingPoints").split("\n").map((s) => s.trim()).filter(Boolean),
+      objections: parseObjections(get("objections")),
+    },
+    ownerName: get("ownerName"), ownerFullName: get("ownerFullName"),
     ownerCell: get("ownerCell"), businessType: get("businessType"), location: get("location"),
     serviceArea: get("serviceArea"), website: get("website"), about: get("about"),
     services: get("services").split("\n").map((s) => s.trim()).filter(Boolean),
