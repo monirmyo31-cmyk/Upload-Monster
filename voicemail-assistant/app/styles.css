@@ -35,3 +35,13 @@ details.transcript p { margin: 4px 0; }
 .code { font-family: ui-monospace, monospace; font-size: 18px; }
 .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
 .savebar { position: sticky; bottom: 64px; background: var(--bg); padding: 10px 0; }
+.controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.controls button { padding: 14px 6px; font-weight: 600; }
+.controls button.muted { background: var(--red); color: #fff; }
+button.hangup { background: var(--red); }
+button.big { width: 100%; padding: 16px; font-size: 18px; }
+.bubble { padding: 8px 12px; border-radius: 12px; margin: 6px 0; max-width: 85%; }
+.bubble.caller { background: #e3f2fd; margin-left: auto; }
+.bubble.assistant { background: #fff; border: 1px solid var(--line); }
+.bubble.note { background: #fff8e1; font-size: 14px; max-width: 100%; }
+.status { text-align: center; color: var(--muted); font-size: 14px; min-height: 20px; }
