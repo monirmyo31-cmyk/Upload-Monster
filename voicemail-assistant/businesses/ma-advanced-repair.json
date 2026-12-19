@@ -10,25 +10,55 @@
   "location": "Brunswick, Ohio",
   "serviceArea": "Greater Cleveland and Northeast Ohio",
   "timezone": "America/New_York",
-  "businessType": "Commercial and residential HVAC, refrigeration and restaurant equipment repair",
-  "about": "Family-run repair company started in 2017. Licensed and insured, certified technicians, 5-star rated, BBB accredited. Serves restaurants, cafes, bars, retail stores, light industrial spaces, homes, condos and apartments.",
+  "businessType": "Commercial kitchen and bar equipment repair for restaurants, pizza shops and bars, plus HVAC and refrigeration",
+  "about": "Family-run repair company started in 2017. Most customers are restaurants, pizza shops and bars: Magdy keeps their kitchens and bars running. Also serves cafes, retail stores, light industrial spaces, and homes, condos and apartments. Licensed and insured, certified technicians, 5-star rated, BBB accredited.",
   "services": [
-    "Heating and cooling: AC repair, furnace repair and installation, thermostat upgrades",
+    "Restaurant and pizza shop equipment: pizza ovens, fryers, ovens, griddles, steamers, prep tables and more",
+    "Refrigeration: walk-in coolers and freezers, reach-ins, prep tables, ice machines, bar and back-bar coolers, diagnostics",
     "Commercial HVAC-R: rooftop units, mini splits, full system maintenance",
-    "Refrigeration: walk-in coolers and freezers, reach-ins, prep tables, ice machines, diagnostics",
-    "Restaurant equipment: fryers, ovens, griddles, steamers and more",
+    "Heating and cooling for homes: AC repair, furnace repair and installation, thermostat upgrades",
     "Parts and preventive maintenance plans"
   ],
   "hours": {
-    "mon": [["07:00", "16:30"]],
-    "tue": [["07:00", "16:30"]],
-    "wed": [["07:00", "16:30"]],
-    "thu": [["07:00", "16:30"]],
-    "fri": [["07:00", "18:00"]],
-    "sat": [["07:00", "12:30"]],
+    "mon": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "tue": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "wed": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "thu": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "fri": [
+      [
+        "07:00",
+        "18:00"
+      ]
+    ],
+    "sat": [
+      [
+        "07:00",
+        "12:30"
+      ]
+    ],
     "sun": []
   },
-  "emergencyService": "24/7 emergency service is available, for example a walk-in cooler or freezer that is down, no heat in winter, or no AC in a heat wave. For an emergency, take the details and mark the message urgent: Magdy gets a text right away and calls back.",
+  "emergencyService": "24/7 emergency service is available, for example a walk-in cooler or freezer that is down, a pizza oven or fryer that quit during service, an ice machine down at a bar, no heat in winter, or no AC in a heat wave. For an emergency, take the details and mark the message urgent: Magdy gets a text right away and calls back.",
   "appointments": {
     "enabled": true,
     "kind": "service visit at the customer's location",
@@ -39,10 +69,22 @@
     "needsAddress": true
   },
   "faqs": [
-    { "q": "How much is a service call?", "a": "Pricing depends on the equipment and the problem. Magdy gives a fair, upfront quote before any work starts, and quotes are free." },
-    { "q": "Do you have any deals?", "a": "First-time customers get 20% off their first service." },
-    { "q": "What brands do you work on?", "a": "All major HVAC, refrigeration and commercial kitchen equipment brands, and we carry parts for them." },
-    { "q": "Are you licensed and insured?", "a": "Yes, licensed and insured, with certified technicians." }
+    {
+      "q": "How much is a service call?",
+      "a": "Pricing depends on the equipment and the problem. Magdy gives a fair, upfront quote before any work starts, and quotes are free."
+    },
+    {
+      "q": "Do you have any deals?",
+      "a": "First-time customers get 20% off their first service."
+    },
+    {
+      "q": "What brands do you work on?",
+      "a": "All major HVAC, refrigeration and commercial kitchen equipment brands, and we carry parts for them."
+    },
+    {
+      "q": "Are you licensed and insured?",
+      "a": "Yes, licensed and insured, with certified technicians."
+    }
   ],
   "rules": [
     "Never promise an exact price. Say Magdy will give a quote.",
