@@ -12,12 +12,12 @@ export function xmlEscape(s) {
  * Turn-taking: Twilio's turn detection judges when the caller is done (not just a breath),
  * "uh-huh" and "yeah" don't cut the assistant off, and real speech does.
  */
-export function relayTwiml({ wsUrl, actionUrl, business }) {
+export function relayTwiml({ wsUrl, actionUrl, business, greeting }) {
   const voice = business.voice ? ` ttsProvider="ElevenLabs" voice="${xmlEscape(business.voice)}"` : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${xmlEscape(actionUrl)}">
-    <ConversationRelay url="${xmlEscape(wsUrl)}" welcomeGreeting="${xmlEscape(business.greeting)}" language="en-US" interruptible="speech" interruptSensitivity="medium" ignoreBackchannel="true" turnDetection="true" turnMinSilence="500" speechTimeout="2000" dtmfDetection="true"${voice}>
+    <ConversationRelay url="${xmlEscape(wsUrl)}" welcomeGreeting="${xmlEscape(greeting || business.greeting)}" language="en-US" interruptible="speech" interruptSensitivity="medium" ignoreBackchannel="true" turnDetection="true" turnMinSilence="500" speechTimeout="2000" dtmfDetection="true"${voice}>
       <Parameter name="businessId" value="${xmlEscape(business.id)}"/>
     </ConversationRelay>
   </Connect>

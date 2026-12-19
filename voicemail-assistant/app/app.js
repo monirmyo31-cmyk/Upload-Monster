@@ -208,6 +208,113 @@ async function renderSetup() {
     <p class="muted">Install this app: in Chrome, tap the three dots, then "Add to Home screen" or "Install app".</p>`;
 }
 
+// ---------- Customers ----------
+// Who a phone number belongs to. The assistant greets known callers by name and
+// never asks them for what's saved here. It also adds new callers itself.
+function renderCustomers() {
+  const list = records.contacts || [];
+  const pickerOk = "contacts" in navigator && "select" in navigator.contacts;
+  $("#customers").innerHTML = `
+    <p class="muted">When one of these numbers calls, the assistant greets them by name and won't ask for their name, business or address. It adds new callers here by itself.</p>
+    <div class="row">
+      ${pickerOk ? '<button id="importPhone">Import from phone contacts</button>' : ""}
+      <label class="ghost" style="margin:0"><button type="button" class="secondary" id="importFileBtn">Import contacts file</button>
+        <input type="file" id="importFile" accept=".vcf,.csv,text/vcard,text/csv" hidden></label>
+      <button class="secondary" id="addContact">Add customer</button>
+    </div>
+    <p class="muted">${pickerOk ? "" : "To import straight from the phone, open this app in Chrome on Android. "}A contacts file can be exported from Google Contacts (Export, vCard or Google CSV).</p>
+    <p id="importStatus"></p>
+    <h2>${list.length} customers</h2>
+    <div id="newContact"></div>
+    ${list.length ? list.map(contactCard).join("") : '<p class="empty">No customers yet.</p>'}`;
+}
+
+function contactCard(c, i) {
+  return `
+    <div class="card" data-contact="${esc(c.phone)}">
+      <div class="contact-view">
+        <div class="row spread"><b>${esc(c.business || c.name || "Unknown")}</b><span class="tag">${c.source === "call" ? "Learned on a call" : c.source === "phone" ? "From contacts" : "Added"}</span></div>
+        ${c.business && c.name ? `<div>${esc(c.name)}</div>` : ""}
+        <div>${callLink(c.phone)}</div>
+        ${c.address ? `<div class="muted">${esc(c.address)}</div>` : ""}
+        ${c.notes ? `<div class="muted">${esc(c.notes)}</div>` : ""}
+        <div class="row" style="margin-top:6px"><button class="small secondary" data-edit-contact>Edit</button><button class="small danger" data-del-contact>Remove</button></div>
+      </div>
+      <form class="contact-form">${contactFields(c)}<div class="row"><button type="submit" class="small">Save</button><button type="button" class="small secondary" data-cancel-contact>Cancel</button></div></form>
+    </div>`;
+}
+
+const contactFields = (c = {}) => `
+  <label>Phone <input name="phone" type="tel" value="${esc(c.phone)}" required ${c.phone ? "readonly" : ""}></label>
+  <label>Name <input name="name" value="${esc(c.name)}"></label>
+  <label>Business <input name="business" value="${esc(c.business)}"></label>
+  <label>Address <input name="address" value="${esc(c.address)}"></label>
+  <label>Notes <input name="notes" value="${esc(c.notes)}"></label>`;
+
+async function saveContacts(contacts, source = "app") {
+  const r = await api("contacts", { method: "POST", body: JSON.stringify({ contacts, source }) });
+  await load();
+  renderCustomers();
+  return r.saved;
+}
+
+async function importFromPhone() {
+  try {
+    const picked = await navigator.contacts.select(["name", "tel", "address"], { multiple: true });
+    const list = [];
+    for (const c of picked) {
+      const addr = c.address?.[0];
+      const address = addr ? [addr.addressLine?.join(" "), addr.city, addr.region, addr.postalCode].filter(Boolean).join(", ") : "";
+      for (const tel of c.tel || []) list.push({ phone: tel, name: c.name?.[0] || "", address });
+    }
+    const n = await saveContacts(list, "phone");
+    $("#importStatus").textContent = `Imported ${n} numbers.`;
+  } catch (e) {
+    $("#importStatus").textContent = e.message;
+  }
+}
+
+/** Reads a vCard (.vcf) or Google Contacts CSV export. */
+function parseContactsFile(text) {
+  const out = [];
+  if (/BEGIN:VCARD/i.test(text)) {
+    for (const card of text.split(/END:VCARD/i)) {
+      const lines = card.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+      const val = (re) => lines.filter((l) => re.test(l)).map((l) => l.slice(l.indexOf(":") + 1).trim());
+      const name = val(/^FN[;:]/i)[0] || "";
+      const org = (val(/^ORG[;:]/i)[0] || "").replace(/;+$/, "").replace(/;/g, " ");
+      const adr = (val(/^ADR[;:]/i)[0] || "").split(";").filter(Boolean).join(", ");
+      for (const tel of val(/^TEL[;:]/i)) out.push({ phone: tel, name, business: org, address: adr });
+    }
+    return out;
+  }
+  // CSV with a header row.
+  const rows = text.split(/\r?\n/).filter(Boolean).map((line) => {
+    const cells = []; let cur = "", q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"' && line[i + 1] === '"' && q) { cur += '"'; i++; }
+      else if (ch === '"') q = !q;
+      else if (ch === "," && !q) { cells.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    cells.push(cur);
+    return cells;
+  });
+  const head = (rows.shift() || []).map((h) => h.toLowerCase());
+  const col = (re) => head.findIndex((h) => re.test(h));
+  const iName = col(/^name$|^full name$|display name/), iFirst = col(/^first name$|given name/), iLast = col(/^last name$|family name/);
+  const iOrg = col(/organization.*name|^company/), iAddr = col(/address 1 - formatted|^address/);
+  const phoneCols = head.map((h, i) => (/phone.*value|^phone|mobile/.test(h) ? i : -1)).filter((i) => i >= 0);
+  for (const r of rows) {
+    const name = (iName >= 0 ? r[iName] : [r[iFirst], r[iLast]].filter(Boolean).join(" ")) || "";
+    for (const i of phoneCols) for (const tel of String(r[i] || "").split(":::")) {
+      if (tel.trim()) out.push({ phone: tel.trim(), name, business: iOrg >= 0 ? r[iOrg] : "", address: iAddr >= 0 ? r[iAddr] : "" });
+    }
+  }
+  return out;
+}
+
 // ---------- Practice call ----------
 // Talk to the assistant from the app. Nothing is saved and nobody is texted.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -224,6 +331,7 @@ function renderPractice() {
         <button id="pcHang" class="hangup">Hang up</button>
       </div>
       <p class="status" id="pcStatus">${esc(pc.status)}</p>` : `
+      <label>Call as <select id="pcCallAs"><option value="">A new caller</option>${(records.contacts || []).map((c) => `<option value="${esc(c.phone)}">${esc(c.business || c.name)} (${esc(fmtPhone(c.phone))})</option>`).join("")}</select></label>
       <button id="pcStart" class="big">Start practice call</button>
       ${Recognition ? "" : '<p class="muted">This browser can\'t listen to your voice, so type instead. Chrome on Android can.</p>'}`}
     <div id="pcLog">${pc.log.map((l) => `<div class="bubble ${l.who}">${l.who === "note" ? "Would text you: " : ""}${esc(l.text)}</div>`).join("")}</div>
@@ -413,7 +521,7 @@ async function pcSend(text) {
 }
 
 async function pcStart() {
-  const r = await api("practice", { method: "POST" });
+  const r = await api("practice", { method: "POST", body: JSON.stringify({ callerId: $("#pcCallAs")?.value || "" }) });
   Object.assign(pc, { id: r.id, tts: r.tts, muted: false, log: [], queue: [], waiting: false, cutOff: false });
   pcQueue(r.greeting);
 }
@@ -473,6 +581,7 @@ async function show(v) {
     if (v === "business") renderBusiness();
     if (v === "setup") await renderSetup();
     if (v === "practice") renderPractice();
+    if (v === "customers") renderCustomers();
   } catch (e) {
     $("#" + v).innerHTML = `<p class="error">${esc(e.message)}</p>`;
   }
@@ -480,7 +589,7 @@ async function show(v) {
 
 async function refresh() {
   await load();
-  if (view !== "business" && view !== "practice") show(view); // don't wipe unsaved edits or a live practice call
+  if (!["business", "practice", "customers"].includes(view)) show(view); // don't wipe unsaved edits or a live practice call
 }
 
 document.addEventListener("click", async (e) => {
@@ -489,6 +598,19 @@ document.addEventListener("click", async (e) => {
   if (t.dataset.view) return show(t.dataset.view);
   if (t.id === "refresh") return refresh();
   if (t.id === "signOut") return signOut();
+  if (t.id === "importPhone") return importFromPhone();
+  if (t.id === "importFileBtn") return $("#importFile").click();
+  if (t.id === "addContact") {
+    $("#newContact").innerHTML = `<div class="card editing" data-contact=""><form class="contact-form">${contactFields()}<div class="row"><button type="submit" class="small">Save</button><button type="button" class="small secondary" data-cancel-contact>Cancel</button></div></form></div>`;
+    return;
+  }
+  if (t.hasAttribute("data-edit-contact")) return t.closest(".card").classList.add("editing");
+  if (t.hasAttribute("data-cancel-contact")) return renderCustomers();
+  if (t.hasAttribute("data-del-contact")) {
+    await api(`contacts/${encodeURIComponent(t.closest(".card").dataset.contact)}`, { method: "DELETE" });
+    await load();
+    return renderCustomers();
+  }
   if (t.id === "pcStart") return pcStart().catch((err) => { $("#practice").insertAdjacentHTML("afterbegin", `<p class="error">${esc(err.message)}</p>`); });
   if (t.id === "pcMute") return pcToggleMute();
   if (t.id === "pcStop") return pcStop();
@@ -506,6 +628,11 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (e.target.id === "profileForm") return saveProfile(e.target);
+  if (e.target.classList.contains("contact-form")) {
+    const f = Object.fromEntries(new FormData(e.target));
+    await saveContacts([f], "app");
+    return;
+  }
   if (e.target.id === "pcForm") {
     const text = String(new FormData(e.target).get("text") || "").trim();
     if (text) pcSend(text);
@@ -521,6 +648,13 @@ document.addEventListener("submit", async (e) => {
     await load();
     show("inbox");
   }
+});
+
+document.addEventListener("change", async (e) => {
+  if (e.target.id !== "importFile" || !e.target.files[0]) return;
+  const list = parseContactsFile(await e.target.files[0].text());
+  const n = list.length ? await saveContacts(list, "phone") : 0;
+  $("#importStatus").textContent = list.length ? `Imported ${n} numbers.` : "No contacts found in that file.";
 });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

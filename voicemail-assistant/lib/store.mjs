@@ -40,7 +40,7 @@ export class Store {
     const d = this.bdir(profile.id);
     fs.mkdirSync(d, { recursive: true });
     this.writeJson(path.join(d, "profile.json"), profile);
-    this.writeJson(path.join(d, "records.json"), { calls: [], messages: [], appointments: [] });
+    this.writeJson(path.join(d, "records.json"), { calls: [], messages: [], appointments: [], contacts: [] });
     const key = crypto.randomBytes(9).toString("base64url");
     fs.writeFileSync(path.join(d, "key.txt"), key + "\n", { mode: 0o600 });
     console.log(`[store] created business "${profile.id}". App key: ${key}`);
@@ -78,7 +78,9 @@ export class Store {
   }
 
   records(id) {
-    return JSON.parse(fs.readFileSync(path.join(this.bdir(id), "records.json"), "utf8"));
+    const rec = JSON.parse(fs.readFileSync(path.join(this.bdir(id), "records.json"), "utf8"));
+    rec.contacts ||= [];
+    return rec;
   }
 
   /** Serialised read-modify-write of a business's records. */
@@ -86,6 +88,7 @@ export class Store {
     const run = this.queue.then(() => {
       const file = path.join(this.bdir(id), "records.json");
       const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+      rec.contacts ||= [];
       const result = fn(rec);
       this.writeJson(file, rec);
       return result;

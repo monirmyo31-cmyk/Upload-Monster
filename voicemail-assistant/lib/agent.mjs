@@ -4,6 +4,7 @@ import { openWindows, isWindowOpen } from "./availability.mjs";
 import { speakable } from "./time.mjs";
 import { newId, normalize } from "./store.mjs";
 import { holdMs } from "./turns.mjs";
+import { findContact, upsertContact, contactPrompt, greetingFor } from "./contacts.mjs";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
@@ -35,6 +36,14 @@ export const TOOLS = [
       message: { type: "string", description: "What the caller wants, with any details they gave" },
       urgent: { type: "boolean", description: "True for emergencies or anything that can't wait" },
     }),
+  tool("save_caller",
+    "Saves what you learned about this caller to the customer list, so next time you won't have to ask. Call it as soon as you learn their name, business or address. Use empty strings for anything you don't know.",
+    {
+      name: { type: "string", description: "The caller's name" },
+      business_name: { type: "string", description: "Their business, like the restaurant or pizza shop" },
+      address: { type: "string", description: "Address of the business or service location" },
+      notes: { type: "string", description: "Anything useful for next time, like their equipment" },
+    }),
   tool("end_call", "Hangs up after you have said goodbye.", {}),
 ];
 
@@ -64,11 +73,14 @@ export class CallSession {
       id: newId("call"), callSid: o.call.callSid, from: normalize(o.call.from) || o.call.from || "",
       callerName: o.call.callerName || "", startedAt: this.now().toISOString(), transcript: this.transcript,
     };
+    this.contact = findContact(o.store.records(o.business.id), this.record.from);
+    if (this.contact) this.record.contact = this.contact.name || this.contact.business;
+    this.greeting = greetingFor(o.business, this.contact);
     this.system = [
       { type: "text", text: businessPrompt(o.business), cache_control: { type: "ephemeral" } },
-      { type: "text", text: callPrompt(o.business, this.record, this.now()) },
+      { type: "text", text: `${callPrompt(o.business, this.record, this.now())}\nYour greeting (already spoken): "${this.greeting}"\n\n${contactPrompt(this.contact)}` },
     ];
-    this.transcript.push({ who: "assistant", text: o.business.greeting });
+    this.transcript.push({ who: "assistant", text: this.greeting });
   }
 
   /**
@@ -228,6 +240,7 @@ export class CallSession {
           windowEnd: new Date(start.getTime() + (b.appointments.windowMinutes || 120) * 60000).toISOString(),
         };
         rec.appointments.push(a);
+        this.remember(rec, { name: a.customerName, business: a.company, address: a.address });
         return a;
       });
       if (!appt) return "That window was just taken or is no longer available. Call check_availability again.";
@@ -242,10 +255,20 @@ export class CallSession {
         callerName: input.caller_name, phone: normalize(input.callback_number) || input.callback_number,
         message: input.message, urgent: !!input.urgent,
       };
-      await this.store.update(b.id, (rec) => { rec.messages.push(m); });
+      await this.store.update(b.id, (rec) => {
+        rec.messages.push(m);
+        this.remember(rec, { name: m.callerName });
+      });
       this.outcomes.push({ type: "message", id: m.id });
       await this.notify(b, `${m.urgent ? "URGENT " : ""}Message from ${m.callerName || "a caller"} (${m.phone}): ${m.message}`);
       return "Message saved and sent to the owner.";
+    }
+
+    if (name === "save_caller") {
+      const c = await this.store.update(b.id, (rec) => this.remember(rec, {
+        name: input.name, business: input.business_name, address: input.address, notes: input.notes,
+      }));
+      return c ? "Saved for next time." : "Can't save: no caller ID on this call.";
     }
 
     if (name === "end_call") {
@@ -253,6 +276,13 @@ export class CallSession {
       return "The call will end after your goodbye. Don't say anything else after it.";
     }
     throw new Error(`unknown tool ${name}`);
+  }
+
+  /** Saves details to the customer entry for this caller ID. */
+  remember(rec, info) {
+    const c = upsertContact(rec, { phone: this.record.from, ...info }, "call", this.now());
+    if (c) this.contact = c;
+    return c;
   }
 
   /** Called when the call is over. Saves the call and reports a hang-up with nothing left. */

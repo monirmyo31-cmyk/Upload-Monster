@@ -25,7 +25,8 @@ export class PracticeCalls {
     setInterval(() => this.sweep(), 60000).unref();
   }
 
-  start(business) {
+  /** callerId lets the owner pretend to be a saved customer, to hear how regulars are greeted. */
+  start(business, callerId = "") {
     const id = crypto.randomBytes(8).toString("hex");
     const entry = { businessId: business.id, out: [], ended: false, seen: Date.now(), notes: [] };
     entry.session = new CallSession({
@@ -33,7 +34,7 @@ export class PracticeCalls {
       model: this.model,
       store: new ScratchStore(this.store, business.id),
       business,
-      call: { callSid: "practice-" + id, from: "+10000000000", callerName: "Practice call" },
+      call: { callSid: "practice-" + id, from: callerId || "+10000000000", callerName: "Practice call" },
       send: (m) => {
         if (m.type === "text") {
           entry.out.push(m.token);
@@ -46,7 +47,7 @@ export class PracticeCalls {
     });
     entry.session.turnMode = "none"; // the app already waits for the owner to finish talking
     this.calls.set(id, entry);
-    return { id, greeting: business.greeting };
+    return { id, greeting: entry.session.greeting, knownAs: entry.session.contact?.name || entry.session.contact?.business || "" };
   }
 
   get(id, businessId) {

@@ -13,6 +13,7 @@ import { forwardingSteps, telLink } from "./lib/forwarding.mjs";
 import { hoursText } from "./lib/prompt.mjs";
 import { PracticeCalls } from "./lib/practice.mjs";
 import { parseVoice } from "./lib/voice.mjs";
+import { findContact, upsertContact, greetingFor } from "./lib/contacts.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -74,7 +75,8 @@ async function incomingCall(req, res, url) {
   }
   console.log(`[voice] ${business.id}: call from ${params.From} (forwarded from ${params.ForwardedFrom || "n/a"})`);
   const wsUrl = PUBLIC_URL.replace(/^http/, "ws") + "/relay";
-  send(res, 200, relayTwiml({ wsUrl, actionUrl: PUBLIC_URL + "/voice/after", business }), "text/xml");
+  const greeting = greetingFor(business, findContact(store.records(business.id), params.From));
+  send(res, 200, relayTwiml({ wsUrl, actionUrl: PUBLIC_URL + "/voice/after", business, greeting }), "text/xml");
 }
 
 // ---------- Live call websocket (Twilio ConversationRelay) ----------
@@ -152,6 +154,7 @@ async function api(req, res, url) {
       messages: r.messages.sort(newest),
       appointments: r.appointments.sort((a, b) => a.windowStart.localeCompare(b.windowStart)),
       calls: r.calls.sort(newest).slice(0, 100),
+      contacts: r.contacts.sort((a, b) => (a.business || a.name).localeCompare(b.business || b.name)),
     });
   }
   if (what === "appointments" && parts[4] && req.method === "PATCH") {
@@ -177,7 +180,8 @@ async function api(req, res, url) {
     const pid = parts[4], action = parts[5];
     if (!pid && req.method === "POST") {
       const b = store.getProfile(id);
-      return json(res, 200, { ...practice.start(b), tts: !!(process.env.ELEVENLABS_API_KEY && b.voice) });
+      const { callerId } = await readJson(req);
+      return json(res, 200, { ...practice.start(b, callerId), tts: !!(process.env.ELEVENLABS_API_KEY && b.voice) });
     }
     if (pid && action === "say" && req.method === "POST") {
       const { text } = await readJson(req);
@@ -191,6 +195,23 @@ async function api(req, res, url) {
     }
     if (pid && action === "stop" && req.method === "POST") return json(res, 200, { ok: practice.interrupt(pid, id) });
     if (pid && !action && req.method === "DELETE") return json(res, 200, { ok: practice.end(pid, id) });
+  }
+  if (what === "contacts" && req.method === "POST") {
+    // Import or edit: [{ phone, name, business, address, notes }]
+    const body = await readJson(req);
+    const list = Array.isArray(body.contacts) ? body.contacts.slice(0, 5000) : [];
+    const source = body.source === "phone" ? "phone" : "app";
+    const saved = await store.update(id, (r) => list.map((c) => upsertContact(r, c, source)).filter(Boolean).length);
+    return json(res, 200, { saved });
+  }
+  if (what === "contacts" && parts[4] && req.method === "DELETE") {
+    const phone = decodeURIComponent(parts[4]);
+    const removed = await store.update(id, (r) => {
+      const before = r.contacts.length;
+      r.contacts = r.contacts.filter((c) => c.phone !== phone);
+      return before - r.contacts.length;
+    });
+    return json(res, 200, { removed });
   }
   if (what === "tts" && req.method === "POST") return tts(req, res, store.getProfile(id));
   if (what === "setup" && req.method === "GET") {
