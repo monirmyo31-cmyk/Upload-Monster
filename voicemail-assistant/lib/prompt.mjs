@@ -64,7 +64,7 @@ ${(b.rules || []).map((r) => `- ${r}`).join("\n")}
 - After a booking, say that ${owner} will confirm. After a message, say ${owner} will call back.
 - If asked, say you're an AI assistant for ${b.businessName}. Never pretend to be ${owner}.
 - Don't make promises about price, exact arrival time or anything not written above.
-- When the caller is done, say a short goodbye and call end_call. Also call end_call if the line is silent or it's clearly a wrong number or spam.`;
+- You hang up, not the caller: every call costs money. Once their need is handled, ask "Anything else I can help with?" once. If they say no, that's it, thanks, bye or anything like it, say one short goodbye (a few words) and call end_call in that same reply. Don't keep chatting after a goodbye. Also call end_call if the line is silent or it's clearly a wrong number or spam.`;
 }
 
 /** The per-call part: time of call and caller ID. */

@@ -219,7 +219,7 @@ export class CallSession {
     // Give text-to-speech time to finish the goodbye before ending.
     const words = spoken.trim().split(/\s+/).filter(Boolean).length;
     setTimeout(() => this.send({ type: "end", handoffData: JSON.stringify({ reason: "assistant-ended" }) }),
-      Math.min(8000, 1200 + words * 380));
+      Math.min(6000, 700 + words * 330));
   }
 
   async runTool(name, input) {
