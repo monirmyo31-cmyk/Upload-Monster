@@ -208,6 +208,148 @@ async function renderSetup() {
     <p class="muted">Install this app: in Chrome, tap the three dots, then "Add to Home screen" or "Install app".</p>`;
 }
 
+// ---------- Practice call ----------
+// Talk to the assistant from the app. Nothing is saved and nobody is texted.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const pc = { id: null, muted: false, speaking: false, waiting: false, listening: false, rec: null, log: [], status: "" };
+
+function renderPractice() {
+  const active = !!pc.id;
+  $("#practice").innerHTML = `
+    <p class="muted">Practice talking to your assistant, like a customer would. Nothing is saved and nobody gets a text.</p>
+    ${active ? `
+      <div class="controls">
+        <button id="pcMute" class="${pc.muted ? "muted" : "secondary"}">${pc.muted ? "Unmute" : "Mute"}</button>
+        <button id="pcStop" class="secondary">Stop</button>
+        <button id="pcHang" class="hangup">Hang up</button>
+      </div>
+      <p class="status" id="pcStatus">${esc(pc.status)}</p>` : `
+      <button id="pcStart" class="big">Start practice call</button>
+      ${Recognition ? "" : '<p class="muted">This browser can\'t listen to your voice, so type instead. Chrome on Android can.</p>'}`}
+    <div id="pcLog">${pc.log.map((l) => `<div class="bubble ${l.who}">${l.who === "note" ? "Would text you: " : ""}${esc(l.text)}</div>`).join("")}</div>
+    ${active ? `<form id="pcForm" class="row" style="margin-top:10px"><input name="text" placeholder="Or type what a caller would say" style="flex:1;margin:0" autocomplete="off"><button type="submit">Send</button></form>` : ""}`;
+  const log = $("#pcLog");
+  log.lastElementChild?.scrollIntoView({ block: "nearest" });
+}
+
+function pcStatus(text) {
+  pc.status = text;
+  const el = $("#pcStatus");
+  if (el) el.textContent = text;
+}
+
+function pcSpeak(text) {
+  pc.log.push({ who: "assistant", text });
+  renderPractice();
+  if (!("speechSynthesis" in window)) return pcListen();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  pc.speaking = true;
+  pcStatus("Assistant is talking. Tap Stop to cut it off.");
+  u.onend = u.onerror = () => {
+    if (!pc.speaking) return;
+    pc.speaking = false;
+    pcListen();
+  };
+  speechSynthesis.speak(u);
+}
+
+function pcListen() {
+  if (!pc.id || pc.speaking || pc.waiting) return;
+  if (pc.muted) return pcStatus("You're muted. Tap Unmute to talk, or type below.");
+  if (!Recognition) return pcStatus("Type what a caller would say.");
+  if (pc.listening) return;
+  const rec = new Recognition();
+  rec.lang = "en-US";
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  pc.rec = rec;
+  pc.listening = true;
+  pcStatus("Listening... talk now.");
+  rec.onresult = (e) => {
+    const said = e.results[0]?.[0]?.transcript?.trim();
+    if (said) pcSend(said);
+  };
+  rec.onerror = (e) => { if (e.error === "not-allowed") pcStatus("Allow the microphone to talk, or type below."); };
+  rec.onend = () => {
+    pc.listening = false;
+    pc.rec = null;
+    // Keep listening through silence until the owner mutes or hangs up.
+    if (pc.id && !pc.muted && !pc.waiting && !pc.speaking) setTimeout(pcListen, 300);
+  };
+  try { rec.start(); } catch { pc.listening = false; }
+}
+
+function pcStopListening() {
+  if (pc.rec) { pc.rec.onend = null; pc.rec.abort(); }
+  pc.rec = null;
+  pc.listening = false;
+}
+
+async function pcSend(text) {
+  if (!pc.id || pc.waiting) return;
+  pcStopListening();
+  pc.log.push({ who: "caller", text });
+  pc.waiting = true;
+  renderPractice();
+  pcStatus("Assistant is thinking...");
+  const id = pc.id;
+  try {
+    const r = await api(`practice/${id}/say`, { method: "POST", body: JSON.stringify({ text }) });
+    if (pc.id !== id) return; // hung up meanwhile
+    pc.waiting = false;
+    if (pc.cutOff) { pc.cutOff = false; for (const n of r.wouldText) pc.log.push({ who: "note", text: n }); renderPractice(); return pcListen(); }
+    for (const n of r.wouldText) pc.log.push({ who: "note", text: n });
+    if (r.reply) pcSpeak(r.reply); else pcListen();
+    if (r.ended) pcStatus("The assistant ended the call.");
+    if (r.ended) setTimeout(() => pc.id === id && pcHangUp(), 4000);
+  } catch (e) {
+    pc.waiting = false;
+    pcStatus(e.message);
+    pcListen();
+  }
+}
+
+async function pcStart() {
+  const r = await api("practice", { method: "POST" });
+  Object.assign(pc, { id: r.id, muted: false, log: [], waiting: false, cutOff: false });
+  pcSpeak(r.greeting);
+}
+
+function pcStop() {
+  // Cut the assistant off mid-sentence, then hand the turn back to you.
+  if (pc.speaking) { pc.speaking = false; speechSynthesis.cancel(); }
+  if (pc.waiting) {
+    pc.cutOff = true;
+    pc.waiting = false;
+    api(`practice/${pc.id}/stop`, { method: "POST" }).catch(() => {});
+  }
+  pcListen();
+  if (!pc.listening && !pc.muted) pcStatus("Stopped. Your turn.");
+}
+
+function pcToggleMute() {
+  pc.muted = !pc.muted;
+  if (pc.muted) pcStopListening();
+  renderPractice();
+  if (pc.muted) pcStatus("You're muted. Tap Unmute to talk, or type below.");
+  else if (pc.speaking) pcStatus("Assistant is talking. Tap Stop to cut it off.");
+  else pcListen();
+}
+
+function pcHangUp() {
+  const id = pc.id;
+  pc.id = null;
+  pc.speaking = false;
+  pc.waiting = false;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  pcStopListening();
+  if (id) api(`practice/${id}`, { method: "DELETE" }).catch(() => {});
+  pc.log.push({ who: "note", text: "Call ended." });
+  renderPractice();
+}
+
 // ---------- shell ----------
 async function load() {
   [profile, records] = await Promise.all([api("profile"), api("records")]);
@@ -217,6 +359,7 @@ async function load() {
 }
 
 async function show(v) {
+  if (v !== "practice" && pc.id) pcHangUp();
   view = v;
   document.querySelectorAll(".view").forEach((el) => (el.hidden = el.id !== v));
   const signedIn = v !== "login";
@@ -230,6 +373,7 @@ async function show(v) {
     if (v === "bookings") renderBookings();
     if (v === "business") renderBusiness();
     if (v === "setup") await renderSetup();
+    if (v === "practice") renderPractice();
   } catch (e) {
     $("#" + v).innerHTML = `<p class="error">${esc(e.message)}</p>`;
   }
@@ -237,7 +381,7 @@ async function show(v) {
 
 async function refresh() {
   await load();
-  if (view !== "business") show(view); // don't wipe unsaved edits
+  if (view !== "business" && view !== "practice") show(view); // don't wipe unsaved edits or a live practice call
 }
 
 document.addEventListener("click", async (e) => {
@@ -246,6 +390,10 @@ document.addEventListener("click", async (e) => {
   if (t.dataset.view) return show(t.dataset.view);
   if (t.id === "refresh") return refresh();
   if (t.id === "signOut") return signOut();
+  if (t.id === "pcStart") return pcStart().catch((err) => { $("#practice").insertAdjacentHTML("afterbegin", `<p class="error">${esc(err.message)}</p>`); });
+  if (t.id === "pcMute") return pcToggleMute();
+  if (t.id === "pcStop") return pcStop();
+  if (t.id === "pcHang") return pcHangUp();
   if (t.dataset.read) {
     await api(`messages/${t.dataset.read}`, { method: "PATCH", body: JSON.stringify({ read: t.dataset.val === "true" }) });
     return refresh();
@@ -259,6 +407,11 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (e.target.id === "profileForm") return saveProfile(e.target);
+  if (e.target.id === "pcForm") {
+    const text = String(new FormData(e.target).get("text") || "").trim();
+    if (text) pcSend(text);
+    return;
+  }
   if (e.target.id === "loginForm") {
     const f = new FormData(e.target);
     const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ businessId: f.get("businessId").trim().toLowerCase(), key: f.get("key").trim() }) });

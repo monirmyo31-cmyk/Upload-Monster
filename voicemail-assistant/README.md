@@ -33,12 +33,13 @@ Phone settings. The app's Setup tab has tap-to-dial buttons for each carrier.
 
 ## The owner app
 
-An installable web app (Chrome on Android: menu > "Install app"). It has four tabs:
+An installable web app (Chrome on Android: menu > "Install app"). It has five tabs:
 
 - **Messages**: who called, their number (tap to call back), what they need, urgent first, with the call transcript.
 - **Bookings**: visits the assistant booked as requests. Confirm, mark done, cancel or restore.
 - **Business**: everything the assistant knows and says: greeting, services, hours, emergency policy,
   booking rules, answers to common questions, and rules. Changes apply on the next call.
+- **Practice**: talk to the assistant from the app as if you were a caller, by voice or typing. **Mute** turns your microphone off, **Stop** cuts the assistant off mid-sentence, **Hang up** ends it. Nothing is saved, no slot is taken, and no text is sent; the app shows what would have been texted.
 - **Setup**: the AI number and forwarding codes for each carrier.
 
 The owner signs in with the business ID and a key (`npm run show-key` prints it).

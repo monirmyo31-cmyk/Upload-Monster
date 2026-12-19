@@ -11,6 +11,7 @@ import { CallSession } from "./lib/agent.mjs";
 import { relayTwiml, sayTwiml, emptyTwiml, validSignature, sendSms } from "./lib/twilio.mjs";
 import { forwardingSteps, telLink } from "./lib/forwarding.mjs";
 import { hoursText } from "./lib/prompt.mjs";
+import { PracticeCalls } from "./lib/practice.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -24,6 +25,7 @@ const MODEL = process.env.AI_MODEL || undefined;
 const store = new Store(process.env.DATA_DIR || path.join(here, "data"), path.join(here, "businesses"));
 let client = null;
 const anthropic = () => (client ||= new Anthropic());
+const practice = new PracticeCalls({ store, client: anthropic, model: MODEL });
 
 async function notifyOwner(business, text) {
   if (business.notifySms === false) return;
@@ -169,6 +171,18 @@ async function api(req, res, url) {
       return x;
     });
     return m ? json(res, 200, m) : json(res, 404, { error: "Not found" });
+  }
+  if (what === "practice") {
+    const pid = parts[4], action = parts[5];
+    if (!pid && req.method === "POST") return json(res, 200, practice.start(store.getProfile(id)));
+    if (pid && action === "say" && req.method === "POST") {
+      const { text } = await readJson(req);
+      if (!String(text || "").trim()) return json(res, 400, { error: "Say something first" });
+      const out = await practice.say(pid, id, String(text).trim().slice(0, 1000));
+      return out ? json(res, 200, out) : json(res, 404, { error: "That practice call ended. Start a new one." });
+    }
+    if (pid && action === "stop" && req.method === "POST") return json(res, 200, { ok: practice.interrupt(pid, id) });
+    if (pid && !action && req.method === "DELETE") return json(res, 200, { ok: practice.end(pid, id) });
   }
   if (what === "setup" && req.method === "GET") {
     const b = store.getProfile(id);
