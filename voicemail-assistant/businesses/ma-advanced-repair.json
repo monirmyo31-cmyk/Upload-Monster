@@ -1,0 +1,97 @@
+{
+  "id": "ma-advanced-repair",
+  "businessName": "M&A Advanced Repair & Service",
+  "legalName": "M&A Advanced Repair and Service, LLC",
+  "ownerName": "Magdy",
+  "ownerFullName": "Magdy Abdelshahid",
+  "ownerCell": "+12162150863",
+  "aiNumber": "",
+  "website": "https://maadvancedrepair.com",
+  "location": "Brunswick, Ohio",
+  "serviceArea": "Greater Cleveland and Northeast Ohio",
+  "timezone": "America/New_York",
+  "businessType": "Commercial kitchen, bar and refrigeration equipment repair, mainly for restaurants, pizza shops and bars. Also some residential heating and cooling.",
+  "about": "Family-run repair company started in 2017. Most customers are restaurants, pizza shops and bars: Magdy keeps their kitchens and bars running. Also cafes, retail stores, light industrial spaces, and some homes, condos and apartments. Licensed and insured, certified technicians, 5-star rated, BBB accredited.",
+  "services": [
+    "Restaurant and pizza shop equipment: pizza ovens, fryers, ovens, griddles, steamers, prep tables and more",
+    "Refrigeration: walk-in coolers and freezers, reach-ins, prep tables, ice machines, bar and back-bar coolers, diagnostics",
+    "Commercial HVAC-R: rooftop units, mini splits, full system maintenance",
+    "Heating and cooling for homes: AC repair, furnace repair and installation, thermostat upgrades",
+    "Parts and preventive maintenance plans"
+  ],
+  "hours": {
+    "mon": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "tue": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "wed": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "thu": [
+      [
+        "07:00",
+        "16:30"
+      ]
+    ],
+    "fri": [
+      [
+        "07:00",
+        "18:00"
+      ]
+    ],
+    "sat": [
+      [
+        "07:00",
+        "12:30"
+      ]
+    ],
+    "sun": []
+  },
+  "emergencyService": "24/7 emergency service is available, for example a walk-in cooler or freezer that is down, a pizza oven or fryer that quit during service, an ice machine down at a bar, or no heat or AC in the building. For an emergency, take the details and mark the message urgent: Magdy gets a text right away and calls back.",
+  "appointments": {
+    "enabled": true,
+    "kind": "service visit at the customer's location",
+    "windowMinutes": 120,
+    "daysAhead": 7,
+    "minNoticeHours": 2,
+    "maxPerWindow": 1,
+    "needsAddress": true
+  },
+  "faqs": [
+    {
+      "q": "How much is a service call?",
+      "a": "Pricing depends on the equipment and the problem. Magdy gives a fair, upfront quote before any work starts, and quotes are free."
+    },
+    {
+      "q": "Do you have any deals?",
+      "a": "First-time customers get 20% off their first service."
+    },
+    {
+      "q": "What brands do you work on?",
+      "a": "All major HVAC, refrigeration and commercial kitchen equipment brands, and we carry parts for them."
+    },
+    {
+      "q": "Are you licensed and insured?",
+      "a": "Yes, licensed and insured, with certified technicians."
+    }
+  ],
+  "rules": [
+    "Never promise an exact price. Say Magdy will give a quote.",
+    "Never promise a same-day visit unless it is an emergency, and even then say Magdy will call back to confirm.",
+    "Assume every caller is a business (restaurant, pizza shop, bar or other commercial customer). Never ask whether it's commercial or residential. Ask for the name of their business. If the caller says it's for their home, that's fine: help them the same way."
+  ],
+  "greeting": "Hi, you've reached M&A Advanced Repair and Service. Magdy is on a job right now and can't pick up. I'm his assistant. I can take a message, answer questions, or book a service visit. How can I help?",
+  "voice": "dI86NuM8tNJHpz7JnltZ-flash_v2_5-1.2_0.5_0.75",
+  "notifySms": true
+}
