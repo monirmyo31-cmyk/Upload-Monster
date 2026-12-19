@@ -10,12 +10,13 @@
   "location": "Brunswick, Ohio",
   "serviceArea": "Greater Cleveland and Northeast Ohio",
   "timezone": "America/New_York",
-  "businessType": "Commercial kitchen, bar and refrigeration equipment repair for restaurants, pizza shops and bars. Commercial customers only.",
-  "about": "Family-run repair company started in 2017. Works only with businesses, mainly restaurants, pizza shops and bars: Magdy keeps their kitchens and bars running. Also cafes, retail stores and light industrial spaces. Licensed and insured, certified technicians, 5-star rated, BBB accredited.",
+  "businessType": "Commercial kitchen, bar and refrigeration equipment repair, mainly for restaurants, pizza shops and bars. Also some residential heating and cooling.",
+  "about": "Family-run repair company started in 2017. Most customers are restaurants, pizza shops and bars: Magdy keeps their kitchens and bars running. Also cafes, retail stores, light industrial spaces, and some homes, condos and apartments. Licensed and insured, certified technicians, 5-star rated, BBB accredited.",
   "services": [
     "Restaurant and pizza shop equipment: pizza ovens, fryers, ovens, griddles, steamers, prep tables and more",
     "Refrigeration: walk-in coolers and freezers, reach-ins, prep tables, ice machines, bar and back-bar coolers, diagnostics",
     "Commercial HVAC-R: rooftop units, mini splits, full system maintenance",
+    "Heating and cooling for homes: AC repair, furnace repair and installation, thermostat upgrades",
     "Parts and preventive maintenance plans"
   ],
   "hours": {
@@ -88,8 +89,7 @@
   "rules": [
     "Never promise an exact price. Say Magdy will give a quote.",
     "Never promise a same-day visit unless it is an emergency, and even then say Magdy will call back to confirm.",
-    "Every caller is a business (restaurant, pizza shop, bar or other commercial customer). Never ask whether it's commercial or residential. Ask for the name of their business instead.",
-    "If someone calls about a home, say M&A only works with businesses, and offer to take a message for Magdy."
+    "Assume every caller is a business (restaurant, pizza shop, bar or other commercial customer). Never ask whether it's commercial or residential. Ask for the name of their business. If the caller says it's for their home, that's fine: help them the same way."
   ],
   "greeting": "Hi, you've reached M&A Advanced Repair and Service. Magdy is on a job right now and can't pick up. I'm his assistant. I can take a message, answer questions, or book a service visit. How can I help?",
   "voice": "",
