@@ -99,6 +99,8 @@ function textToHours(t) {
   return t.split(",").map((s) => s.trim().split(/\s*-\s*/).map((x) => x.padStart(5, "0")));
 }
 
+const DEFAULT_PROMO = "This call was answered by an AI assistant from MonirMyo dot com. Want one for your business? Visit MonirMyo dot com.";
+
 function renderBusiness() {
   const p = profile, ap = p.appointments || {};
   $("#business").innerHTML = `
@@ -118,6 +120,11 @@ function renderBusiness() {
 
       <h2>Greeting</h2>
       <label>First thing callers hear <textarea name="greeting" required>${esc(p.greeting)}</textarea></label>
+
+      <h2>Sign-off ad</h2>
+      <p class="muted">Said after the goodbye, right before the assistant hangs up. Keep it to one or two short sentences.</p>
+      <label><input type="checkbox" name="promoEnabled" ${p.promoEnabled !== false ? "checked" : ""} style="display:inline;width:auto"> Play the sign-off ad at the end of every call</label>
+      <label>What it says <textarea name="promoText">${esc(p.promoText ?? DEFAULT_PROMO)}</textarea></label>
 
       <h2>Hours</h2>
       <p class="muted">Like 07:00-16:30. Leave empty for closed. Two shifts: 08:00-12:00, 13:00-17:00</p>
@@ -166,6 +173,8 @@ async function saveProfile(form) {
     faqs: parseFaqs(get("faqs")),
     rules: get("rules").split("\n").map((s) => s.trim()).filter(Boolean),
     notifySms: f.get("notifySms") === "on",
+    promoEnabled: f.get("promoEnabled") === "on",
+    promoText: get("promoText"),
   };
   const status = $("#saveStatus");
   try {

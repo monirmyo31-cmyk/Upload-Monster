@@ -93,5 +93,7 @@
   ],
   "greeting": "Hi, you've reached M&A Advanced Repair and Service. Magdy is on a job right now and can't pick up. I'm his assistant. I can take a message, answer questions, or book a service visit. How can I help?",
   "voice": "dI86NuM8tNJHpz7JnltZ-flash_v2_5-1.2_0.5_0.75",
-  "notifySms": true
+  "notifySms": true,
+  "promoEnabled": true,
+  "promoText": "This call was answered by an AI assistant from MonirMyo dot com. Want one for your business? Visit MonirMyo dot com."
 }

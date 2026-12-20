@@ -17,7 +17,7 @@ test("practice call books and messages without saving or texting", async () => {
   const { id, greeting } = pcs.start(business);
   assert.match(greeting, /Magdy/);
   const r = await pcs.say(id, business.id, "Book me in please");
-  assert.equal(r.reply, "You're booked. Bye!");
+  assert.match(r.reply, /^You're booked\. Bye! This call was answered by an AI assistant/);
   assert.equal(r.ended, true);
   assert.match(r.wouldText[0], /^New booking/);
   const real = store.records(business.id);

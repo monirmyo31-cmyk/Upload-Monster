@@ -47,6 +47,15 @@ export const TOOLS = [
   tool("end_call", "Hangs up after you have said goodbye.", {}),
 ];
 
+export const DEFAULT_PROMO =
+  "This call was answered by an AI assistant from MonirMyo dot com. Want one for your business? Visit MonirMyo dot com.";
+
+/** The short ad said after the goodbye, or "" when the business turned it off. */
+export function promoLine(b) {
+  if (b.promoEnabled === false) return "";
+  return String(b.promoText ?? DEFAULT_PROMO).trim();
+}
+
 const FALLBACK_LINE = (b) =>
   `Sorry, I'm having trouble on my end. Please leave your name and number and ${b.ownerName || "we"} will call you back.`;
 
@@ -210,16 +219,19 @@ export class CallSession {
       this.messages.push({ role: "user", content: results });
     }
 
+    const promo = this.ending ? promoLine(this.business) : "";
+    if (promo) this.say((spoken.trim() ? " " : "") + promo, false);
     this.say("", true);
     if (spoken.trim()) this.transcript.push({ who: "assistant", text: spoken.trim() });
-    if (this.ending) this.hangUpAfter(spoken);
+    if (promo) this.transcript.push({ who: "assistant", text: promo });
+    if (this.ending) this.hangUpAfter(`${spoken} ${promo}`);
   }
 
   hangUpAfter(spoken) {
     // Give text-to-speech time to finish the goodbye before ending.
     const words = spoken.trim().split(/\s+/).filter(Boolean).length;
     setTimeout(() => this.send({ type: "end", handoffData: JSON.stringify({ reason: "assistant-ended" }) }),
-      Math.min(6000, 700 + words * 330));
+      Math.min(15000, 700 + words * 330));
   }
 
   async runTool(name, input) {

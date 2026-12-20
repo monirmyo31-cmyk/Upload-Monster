@@ -85,8 +85,25 @@ test("end_call sends end after the goodbye", async (t) => {
   ]);
   await s.onPrompt("That's all, thanks");
   assert.ok(!sent.some((m) => m.type === "end"));
-  t.mock.timers.tick(10000);
+  t.mock.timers.tick(20000);
   assert.equal(sent.at(-1).type, "end");
+  assert.match(spoken(sent), /bye! This call was answered by an AI assistant from MonirMyo dot com\./);
+});
+
+test("the sign-off ad follows the business setting", async () => {
+  for (const [settings, expect] of [
+    [{ promoEnabled: false }, null],
+    [{ promoText: "Powered by Example dot com." }, /bye! Powered by Example dot com\.$/],
+  ]) {
+    const { store } = tempStore();
+    const business = { ...store.getProfile("ma-advanced-repair"), ...settings };
+    const client = fakeClient([[text("Thanks, bye!"), use("end_call", {})], [text("")]]);
+    const sent = [];
+    const s = new CallSession({ client, store, business, send: (m) => sent.push(m), notify: async () => {}, call: { from: "+12165550123" } });
+    await s.onPrompt("That's all, thanks");
+    if (expect) assert.match(spoken(sent).trim(), expect);
+    else assert.equal(spoken(sent).trim(), "Thanks, bye!");
+  }
 });
 
 test("a failing API call still answers the caller", async () => {
