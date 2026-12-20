@@ -4,6 +4,9 @@
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export const MAX_PHOTOS = 12;
+// The API allows at most 16 fields that can be null, so text fields use "" for unknown
+// and readPhotos turns that back into null.
+const TEXT = ['trim_guess', 'exterior_color', 'interior_color', 'engine_clue', 'vin', 'vin_seen_in', 'price_note'];
 const nullable = t => ({ anyOf: [{ type: t }, { type: 'null' }] });
 export const SCHEMA = {
   type: 'object',
@@ -19,17 +22,17 @@ export const SCHEMA = {
     year_best: nullable('integer'),
     year_min: nullable('integer'),
     year_max: nullable('integer'),
-    trim_guess: nullable('string'),
+    trim_guess: { type: 'string' },
     trim_clues: { type: 'array', items: { type: 'string' } },
     body_style: { anyOf: [{ type: 'string', enum: ['Sedan', 'SUV', 'Pickup Truck', 'Coupe', 'Hatchback', 'Convertible', 'Wagon', 'Minivan', 'Van'] }, { type: 'null' }] },
-    exterior_color: nullable('string'),
-    interior_color: nullable('string'),
+    exterior_color: { type: 'string' },
+    interior_color: { type: 'string' },
     interior_material: { anyOf: [{ type: 'string', enum: ['Leather', 'Cloth', 'Synthetic leather', 'Vinyl', 'Suede'] }, { type: 'null' }] },
-    engine_clue: nullable('string'),
+    engine_clue: { type: 'string' },
     drive_clue: { anyOf: [{ type: 'string', enum: ['FWD', 'RWD', 'AWD', '4x4'] }, { type: 'null' }] },
     features_seen: { type: 'array', items: { type: 'string' } },
-    vin: nullable('string'),
-    vin_seen_in: nullable('string'),
+    vin: { type: 'string' },
+    vin_seen_in: { type: 'string' },
     odometer: nullable('integer'),
     odometer_unit: { anyOf: [{ type: 'string', enum: ['mi', 'km'] }, { type: 'null' }] },
     condition_notes: { type: 'array', items: { type: 'string' } },
@@ -39,12 +42,12 @@ export const SCHEMA = {
     price_low: nullable('integer'),
     price_high: nullable('integer'),
     price_suggested: nullable('integer'),
-    price_note: nullable('string')
+    price_note: { type: 'string' }
   }
 };
 
 export const SYSTEM = `You help a used-car dealership list cars for sale. You get photos of ONE vehicle on the lot.
-Report only what the photos support. Use null when something can't be seen or worked out.
+Report only what the photos support. Use null when something can't be seen or worked out, or an empty string in fields that only take text.
 
 - make, model: from badges, grille, lights and body shape. Use the manufacturer's US model name (e.g. "Accord", "F-150", "RAV4").
 - year_min / year_max: the model years this body style and design were sold (one generation or refresh).
@@ -95,6 +98,7 @@ export async function readPhotos(client, { images, hint }, opts = {}) {
   }
   const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
   const data = JSON.parse(text);
+  for (const k of TEXT) if (!data[k] || !data[k].trim() || /^(null|none|n\/a|unknown)$/i.test(data[k].trim())) data[k] = null;
   // Light clean-up the model can't be trusted to do perfectly
   if (data.vin) {
     data.vin = data.vin.toUpperCase().replace(/[^A-Z0-9]/g, '');
