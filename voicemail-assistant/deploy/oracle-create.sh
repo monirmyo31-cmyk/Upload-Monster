@@ -56,6 +56,7 @@ if [ -z "$INST" ]; then
         break 2
       fi
       INST=""; grep -o '"message": "[^"]*"' /tmp/va-launch.err | head -1 || true
+      sleep 20   # avoid "too many requests"
     done
   done
 fi
