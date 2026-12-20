@@ -49,13 +49,13 @@ if [ -z "$INST" ]; then
       [ -n "$IMG" ] || continue
       EXTRA=(); [ "$SHAPE" = VM.Standard.A1.Flex ] && EXTRA=(--shape-config '{"ocpus":1,"memoryInGBs":6}')
       echo "trying $SHAPE in $AD"
-      if INST="$(oci compute instance launch -c "$C" --availability-domain "$AD" --shape "$SHAPE" "${EXTRA[@]}" \
+      if INST="$(oci --no-retry compute instance launch -c "$C" --availability-domain "$AD" --shape "$SHAPE" "${EXTRA[@]}" \
           --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true --display-name "$NAME" \
           --boot-volume-size-in-gbs 50 --ssh-authorized-keys-file ~/.ssh/id_rsa.pub \
-          --user-data-file /tmp/va-cloud-init.sh --wait-for-state RUNNING --query data.id --raw-output)"; then
+          --user-data-file /tmp/va-cloud-init.sh --wait-for-state RUNNING --query data.id --raw-output 2>/tmp/va-launch.err)"; then
         break 2
       fi
-      INST=""
+      INST=""; grep -o '"message": "[^"]*"' /tmp/va-launch.err | head -1 || true
     done
   done
 fi
