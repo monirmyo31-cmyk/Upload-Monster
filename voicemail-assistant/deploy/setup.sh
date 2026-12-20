@@ -106,8 +106,10 @@ CADDY
 
 echo "== firewall: open 80 and 443 (Oracle's Ubuntu images block them by default)"
 for p in 80 443; do
-  iptables -C INPUT -p tcp --dport $p -m state --state NEW -j ACCEPT 2>/dev/null \
-    || iptables -I INPUT 5 -p tcp --dport $p -m state --state NEW -j ACCEPT
+  if ! iptables -C INPUT -p tcp --dport $p -m state --state NEW -j ACCEPT 2>/dev/null; then
+    REJECT_AT="$(iptables -L INPUT --line-numbers -n | awk '$2=="REJECT"{print $1; exit}')"
+    iptables -I INPUT "${REJECT_AT:-1}" -p tcp --dport $p -m state --state NEW -j ACCEPT
+  fi
 done
 netfilter-persistent save
 systemctl restart caddy
