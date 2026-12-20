@@ -33,7 +33,7 @@ if [ -z "$SUB" ]; then
 fi
 
 echo "== ssh key (stays in Cloud Shell)"
-[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 -q
+[ -f ~/.ssh/id_rsa ] || ssh-keygen -t rsa -b 3072 -N "" -f ~/.ssh/id_rsa -q   # Cloud Shell is in FIPS mode: no ed25519
 
 cat > /tmp/va-cloud-init.sh <<CI
 #!/bin/bash
@@ -51,7 +51,7 @@ if [ -z "$INST" ]; then
       echo "trying $SHAPE in $AD"
       if INST="$(oci compute instance launch -c "$C" --availability-domain "$AD" --shape "$SHAPE" "${EXTRA[@]}" \
           --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true --display-name "$NAME" \
-          --boot-volume-size-in-gbs 50 --ssh-authorized-keys-file ~/.ssh/id_ed25519.pub \
+          --boot-volume-size-in-gbs 50 --ssh-authorized-keys-file ~/.ssh/id_rsa.pub \
           --user-data-file /tmp/va-cloud-init.sh --wait-for-state RUNNING --query data.id --raw-output)"; then
         break 2
       fi
