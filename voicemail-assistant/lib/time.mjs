@@ -79,5 +79,6 @@ export function nowDescription(date, business) {
     timeZone: tz, weekday: "long", year: "numeric", month: "long", day: "numeric",
     hour: "numeric", minute: "2-digit", timeZoneName: "short",
   }).format(date);
+  if (!Object.keys(business.hours || {}).length) return s;
   return `${s} (${isOpen(date, business) ? "during business hours" : "outside business hours"})`;
 }

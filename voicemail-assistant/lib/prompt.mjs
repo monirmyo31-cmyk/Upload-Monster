@@ -11,6 +11,7 @@ function to12h(hhmm) {
 }
 
 export function hoursText(hours = {}) {
+  if (!Object.keys(hours || {}).length) return "Not set. Don't quote any hours or say it's closed.";
   return Object.keys(DAY_NAMES).map((k) => {
     const r = hours[k] || [];
     return `${DAY_NAMES[k]}: ${r.length ? r.map(([a, b]) => `${to12h(a)} to ${to12h(b)}`).join(", ") : "closed"}`;
