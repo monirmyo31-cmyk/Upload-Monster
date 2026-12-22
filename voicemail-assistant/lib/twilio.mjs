@@ -8,6 +8,7 @@ export function xmlEscape(s) {
 
 /**
  * TwiML that hands the call to our AI over ConversationRelay.
+ * greeting null: Twilio says nothing, because we play the greeting ourselves (see speech.mjs).
  * Twilio does speech-to-text and text-to-speech; we only exchange text.
  * Turn-taking: Twilio's turn detection judges when the caller is done (not just a breath),
  * "uh-huh" and "yeah" don't cut the assistant off, and real speech stops it at once (high sensitivity).
@@ -18,7 +19,7 @@ export function relayTwiml({ wsUrl, actionUrl, business, greeting }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${xmlEscape(actionUrl)}">
-    <ConversationRelay url="${xmlEscape(wsUrl)}" welcomeGreeting="${xmlEscape(greeting || business.greeting)}" language="en-US" interruptible="speech" interruptSensitivity="high" ignoreBackchannel="true" turnDetection="true" turnMinSilence="400" speechTimeout="1500" dtmfDetection="true"${voice}>
+    <ConversationRelay url="${xmlEscape(wsUrl)}" ${greeting === null ? "" : `welcomeGreeting="${xmlEscape(greeting || business.greeting)}" `}language="en-US" interruptible="speech" interruptSensitivity="high" ignoreBackchannel="true" turnDetection="true" turnMinSilence="400" speechTimeout="1500" dtmfDetection="true"${voice}>
       <Parameter name="businessId" value="${xmlEscape(business.id)}"/>
     </ConversationRelay>
   </Connect>

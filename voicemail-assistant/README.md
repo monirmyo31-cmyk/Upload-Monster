@@ -124,6 +124,9 @@ own Twilio number, because the number that was called is how the server knows wh
   at speed 1.2 (Twilio's maximum). With `ELEVENLABS_API_KEY` set, practice calls use the same voice;
   otherwise the browser's best American male voice at 1.2x. If Twilio rejects a library voice on a
   real call, pick one from Twilio's list of ElevenLabs voices.
+- **Own voice**: set `ownVoice` in a profile to a voice ID from our own ElevenLabs account (a clone made
+  by the person whose voice it is) and set `ELEVENLABS_API_KEY`. Twilio's docs don't cover private voices, so
+  the server makes the audio per sentence and Twilio plays it. If that fails, Twilio's voice takes over.
 - **Turn-taking**: the assistant waits out breath pauses. On real calls Twilio's turn detection decides
   when the caller is done, "uh-huh" doesn't interrupt, and the server waits longer when the last words
   sound unfinished ("and...", "um"). Anything the caller adds before the assistant starts talking is

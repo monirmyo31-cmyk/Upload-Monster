@@ -14,6 +14,7 @@ import { hoursText } from "./lib/prompt.mjs";
 import { PracticeCalls } from "./lib/practice.mjs";
 import { checkProfile } from "./lib/profile.mjs";
 import { SupportDesk } from "./lib/support.mjs";
+import { SpeechClips, OwnVoice } from "./lib/speech.mjs";
 import { parseVoice } from "./lib/voice.mjs";
 import { findContact, upsertContact, greetingFor } from "./lib/contacts.mjs";
 
@@ -29,6 +30,7 @@ const MODEL = process.env.AI_MODEL || undefined;
 const store = new Store(process.env.DATA_DIR || path.join(here, "data"), path.join(here, "businesses"));
 let client = null;
 const anthropic = () => (client ||= new Anthropic());
+const clips = new SpeechClips({ apiKey: process.env.ELEVENLABS_API_KEY, baseUrl: PUBLIC_URL });
 const DESK = process.env.SUPPORT_DESK || "usapre";
 const practice = new PracticeCalls({ store, client: anthropic, model: MODEL, deskId: DESK });
 const support = new SupportDesk({
@@ -65,6 +67,12 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/api/")) return api(req, res, url);
     if (p === "/" || p === "/app") return redirect(res, "/app/");
     if (p.startsWith("/app/")) return serveStatic(res, p.slice(5) || "index.html");
+    if (p.startsWith("/speech/")) {
+      const audio = clips.get(p.slice(8).replace(/\.mp3$/, ""));
+      if (!audio) return send(res, 404, "Not found");
+      res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": audio.length });
+      return res.end(audio);
+    }
     if (p === "/health") return json(res, 200, { ok: true });
     send(res, 404, "Not found");
   } catch (e) {
@@ -88,7 +96,7 @@ async function incomingCall(req, res, url) {
   }
   console.log(`[voice] ${business.id}: call from ${params.From} (forwarded from ${params.ForwardedFrom || "n/a"})`);
   const wsUrl = PUBLIC_URL.replace(/^http/, "ws") + "/relay";
-  const greeting = greetingFor(business, findContact(store.records(business.id), params.From));
+  const greeting = clips.available(business) ? null : greetingFor(business, findContact(store.records(business.id), params.From));
   send(res, 200, relayTwiml({ wsUrl, actionUrl: PUBLIC_URL + "/voice/after", business, greeting }), "text/xml");
 }
 
@@ -106,7 +114,7 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 wss.on("connection", (ws) => {
-  let session = null;
+  let session = null, voice = null;
   const sendMsg = (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
 
   ws.on("message", (raw) => {
@@ -116,14 +124,20 @@ wss.on("connection", (ws) => {
       const id = m.customParameters?.businessId;
       const business = id && store.hasBusiness(id) ? store.getProfile(id) : store.findByNumber(m.to);
       if (!business) return ws.close();
+      if (clips.available(business)) voice = new OwnVoice({ clips, business, send: sendMsg });
       session = new CallSession({
-        client: anthropic(), store, business, model: MODEL, send: sendMsg, notify: notifyOwner, warm: true,
+        client: anthropic(), store, business, model: MODEL, send: voice ? voice.send : sendMsg, notify: notifyOwner, warm: true,
         support: support.isDesk(business.id) ? { openTicket: (t) => support.open(t), callerPrompt: (p) => support.callerPrompt(p) } : undefined,
         call: { callSid: m.callSid, from: m.from, callerName: m.callerName },
       });
+      voice?.send({ type: "text", token: session.greeting, last: true });
     } else if (m.type === "prompt" && session) {
-      if (m.last !== false && m.voicePrompt?.trim()) session.onPrompt(m.voicePrompt.trim());
+      if (m.last !== false && m.voicePrompt?.trim()) {
+        voice?.interrupt();
+        session.onPrompt(m.voicePrompt.trim());
+      }
     } else if (m.type === "interrupt" && session) {
+      voice?.interrupt();
       session.onInterrupt(m.utteranceUntilInterrupt);
     } else if (m.type === "dtmf" && session) {
       session.onPrompt(`(caller pressed ${m.digit} on the keypad)`);
@@ -159,7 +173,8 @@ async function api(req, res, url) {
     const problem = checkProfile(body);
     if (problem) return json(res, 400, { error: problem });
     // The AI number decides whose calls these are, so it's set on the server, not from the app.
-    store.saveProfile(id, { ...body, aiNumber: store.getProfile(id).aiNumber });
+    // The same goes for a cloned voice: only its owner may use it.
+    store.saveProfile(id, { ...body, aiNumber: store.getProfile(id).aiNumber, ownVoice: store.getProfile(id).ownVoice });
     return json(res, 200, store.getProfile(id));
   }
   if (what === "records" && req.method === "GET") {
@@ -209,7 +224,7 @@ async function api(req, res, url) {
     if (!pid && req.method === "POST") {
       const b = store.getProfile(id);
       const { callerId } = await readJson(req);
-      return json(res, 200, { ...practice.start(b, callerId), tts: !!(process.env.ELEVENLABS_API_KEY && b.voice) });
+      return json(res, 200, { ...practice.start(b, callerId), tts: !!(process.env.ELEVENLABS_API_KEY && (b.ownVoice || b.voice)) });
     }
     if (pid && action === "say" && req.method === "POST") {
       const { text } = await readJson(req);
@@ -257,6 +272,7 @@ async function api(req, res, url) {
 async function tts(req, res, business) {
   const key = process.env.ELEVENLABS_API_KEY;
   const v = parseVoice(business.voice);
+  if (business.ownVoice) v.voiceId = business.ownVoice;
   if (!key || !v.voiceId) return json(res, 501, { error: "No voice set up, the app will use the phone's voice" });
   const { text } = await readJson(req);
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${v.voiceId}/stream?output_format=mp3_44100_64`, {

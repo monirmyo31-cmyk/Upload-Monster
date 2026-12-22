@@ -35,7 +35,7 @@
     "The prices listed are the real prices, so you can say them. Never offer a discount or quote a price that isn't listed.",
     "Never say where Monir is or when Monir will be free. Just say Monir can't pick up right now."
   ],
-  "greeting": "Hi, you've reached Monir's phone. Monir can't pick up right now. I'm the AI assistant. I can take a message, or answer questions about our business tools. How can I help?",
+  "greeting": "Hi, you've reached Monir's phone. Monir can't pick up right now. I'm the AI assistant. I can take a message, answer questions about our tools, or get a problem fixed. What's going on?",
   "voice": "dI86NuM8tNJHpz7JnltZ-flash_v2_5-1.2_0.5_0.75",
   "notifySms": false,
   "promoEnabled": false,
