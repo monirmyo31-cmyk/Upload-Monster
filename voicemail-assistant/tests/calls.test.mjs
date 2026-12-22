@@ -88,7 +88,7 @@ test("reads every page of Twilio's call log", async () => {
   const c = (sid, extra) => ({ sid, start_time: "Tue, 22 Dec 2026 14:00:00 +0000", direction: "inbound", from: TONY, to: LINE, duration: "42", status: "completed", forwarded_from: null, ...extra });
   const pages = [
     { calls: [c("CA1", { forwarded_from: MAGDY }), c("CA2", { start_time: null })], next_page_uri: "/2010-04-01/Accounts/AC1/Calls.json?Page=1&PageToken=x" },
-    { calls: [c("CA3", { direction: "outbound-api" })], next_page_uri: null },
+    { calls: [c("CA3", { direction: "outbound-api", forwarded_from: LINE })], next_page_uri: null },
   ];
   const urls = [];
   const phone = new TwilioPhone({ accountSid: "AC1", authToken: "t", fetch: async (u) => { urls.push(u); return { ok: true, json: async () => pages[urls.length - 1] }; } });

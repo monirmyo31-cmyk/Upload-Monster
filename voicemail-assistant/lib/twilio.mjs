@@ -148,7 +148,8 @@ export class TwilioPhone {
     }
     return out.filter((c) => c.start_time).map((c) => ({
       sid: c.sid, at: new Date(c.start_time).toISOString(), direction: c.direction === "inbound" ? "in" : "out",
-      from: c.from, to: c.to, forwardedFrom: c.forwarded_from || "", seconds: +c.duration || 0, status: c.status,
+      // Twilio repeats the dialed number here when nobody forwarded the call.
+      from: c.from, to: c.to, forwardedFrom: c.forwarded_from && c.forwarded_from !== c.to ? c.forwarded_from : "", seconds: +c.duration || 0, status: c.status,
     }));
   }
 
