@@ -84,6 +84,15 @@ test("a failed update keeps the last good log and says so; new calls still show 
   assert.deepEqual(v.rows.map((r) => [r.id, r.seconds, r.result]), [["CA2", 65, "talked"], ["CA1", 60, "unknown"]]);
 });
 
+test("conversations: one call, and all of them as text", async () => {
+  const { store, calls } = await setup([inbound("CA1", "2026-12-22T14:00:00.000Z", TONY)]);
+  await store.update(MA, (r) => { r.calls.push({ id: "c1", callSid: "CA1", from: TONY, startedAt: "2026-12-22T14:00:00.000Z", transcript: [{ who: "assistant", text: "Hi" }, { who: "caller", text: "My freezer is warm" }], outcomes: [] }); });
+  assert.equal(calls.view().rows[0].conversation, true);
+  assert.deepEqual(calls.conversation("CA1").at(-1), { who: "caller", text: "My freezer is warm" });
+  assert.equal(calls.conversation("CA9"), null);
+  assert.match(calls.exportText(), /9:00 AM\n\+12164137049, Cleveland, OH\nLine: M&A[^\n]*\n\nAssistant: Hi\nCaller: My freezer is warm$/);
+});
+
 test("reads every page of Twilio's call log", async () => {
   const c = (sid, extra) => ({ sid, start_time: "Tue, 22 Dec 2026 14:00:00 +0000", direction: "inbound", from: TONY, to: LINE, duration: "42", status: "completed", forwarded_from: null, ...extra });
   const pages = [

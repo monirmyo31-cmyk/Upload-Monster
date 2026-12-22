@@ -48,6 +48,8 @@ An installable web app (Chrome on Android: menu > "Install app"). It has these t
 - **Calls**: only for the business that runs support. Every call on every line: who called, the number they dialed
   (including the cell it was forwarded from), where the number was issued, and marketing numbers with a plain explanation
   of each. Twilio's call log is fetched once an hour. "Not a customer" leaves a number out of the counts.
+  Tap a call to read the whole conversation, or download all of them as a text file. Conversations are saved while the
+  call is going on and are never deleted by the app. They live only on the server, so the download is the backup.
   Places come from `lib/area-codes.json`, built from Google's libphonenumber data (Apache License 2.0).
 
 The owner signs in with the business ID and a key (`npm run show-key` prints it).

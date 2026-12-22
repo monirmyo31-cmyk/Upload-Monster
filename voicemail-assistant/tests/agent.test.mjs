@@ -128,3 +128,17 @@ test("waits out a breath and answers the whole thought once", async () => {
   assert.equal(client.calls.length, 1, "one reply for the whole thought");
   assert.equal(client.calls[0].messages.at(-1).content, "Yeah so my walk-in cooler is, um it's not holding temperature.");
 });
+
+test("the conversation is saved during the call, once, and marked ended after it", async () => {
+  const { s, store } = session([[text("Sure, what's the address?")]]);
+  await s.onPrompt("I need someone to look at my ice machine");
+  await store.queue;
+  const during = store.records("ma-advanced-repair").calls;
+  assert.equal(during.length, 1);
+  assert.equal(during[0].endedAt, undefined);
+  assert.deepEqual(during[0].transcript.slice(1).map((t) => t.text), ["I need someone to look at my ice machine", "Sure, what's the address?"]);
+  await s.finish();
+  const after = store.records("ma-advanced-repair").calls;
+  assert.equal(after.length, 1);
+  assert.ok(after[0].endedAt);
+});

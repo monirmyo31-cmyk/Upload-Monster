@@ -233,6 +233,11 @@ async function api(req, res, url) {
   }
   // Every line's calls, so only the business that runs the service gets it.
   if (what === "calls" && support.isDesk(id)) {
+    if (req.method === "GET" && parts[4] === "export") return json(res, 200, { text: callLog.exportText() });
+    if (req.method === "GET" && parts[4]) {
+      const conversation = callLog.conversation(parts[4]);
+      return conversation ? json(res, 200, { conversation }) : json(res, 404, { error: "No conversation saved for this call" });
+    }
     if (req.method === "GET") {
       return json(res, 200, callLog.view({ line: url.searchParams.get("line") || "", days: +url.searchParams.get("days") || 0 }));
     }

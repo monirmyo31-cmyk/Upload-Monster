@@ -60,6 +60,7 @@ export async function renderCalls(ui) {
       <p class="muted">Tip: put a different phone number on each ad. Then this list tells you which ad made people call. That is called call tracking.</p></div>
 
     <h2>Every call</h2>
+    <div class="row"><button class="small secondary" id="callsExport">Download all conversations</button><span class="muted">Every conversation is saved word for word, on every line.</span></div>
     ${data.rows.length ? data.rows.map(card).join("") : '<p class="empty">No calls in this period.</p>'}
     ${data.total > data.rows.length ? `<p class="muted">Showing the newest ${data.rows.length} of ${data.total}.</p>` : ""}
     <p class="muted">Before you call or text these people to sell something: US law requires their written OK for marketing texts and automated calls, and you must skip numbers on the Do Not Call list.</p>`;
@@ -79,6 +80,7 @@ export async function renderCalls(ui) {
       ${r.address ? `<div class="muted">Address they gave: ${esc(r.address)}</div>` : ""}
       <div class="muted">${dialed}${status}</div>
       ${r.about ? `<p>${esc(r.about)}</p>` : ""}
+      ${r.conversation ? `<div class="row"><button class="small secondary" data-talk="${esc(r.id)}" aria-expanded="false">Read the conversation</button></div><div class="talk" hidden></div>` : ""}
       ${r.internal ? '<div class="muted">This is one of our lines or an owner\'s cell, so it isn\'t counted above.</div>'
         : r.phone && r.direction === "in" ? `<div class="row"><button class="small secondary" data-ignore="${esc(r.phone)}" data-val="${!r.ignored}">${r.ignored ? "Count this number again" : "Not a customer"}</button>${r.ignored ? '<span class="muted">Not counted above.</span>' : ""}</div>` : ""}
     </div>`;
@@ -119,6 +121,8 @@ document.addEventListener("focusin", readout);
 /** True when the click was handled here. */
 export async function callsClick(ui, t) {
   if (t.dataset.readout) { readout({ target: t }); return true; }
+  if (t.dataset.talk) { await toggleTalk(ui, t); return true; }
+  if (t.id === "callsExport") { await download(ui, t); return true; }
   if (t.id !== "callsNow" && !t.dataset.ignore) return false;
   t.disabled = true;
   try {
@@ -130,6 +134,34 @@ export async function callsClick(ui, t) {
     alert(e.message);
   }
   return true;
+}
+
+async function toggleTalk(ui, t) {
+  const box = t.parentElement.nextElementSibling;
+  if (!box.innerHTML) {
+    t.disabled = true;
+    try {
+      const { conversation } = await ui.api(`calls/${encodeURIComponent(t.dataset.talk)}`);
+      box.innerHTML = conversation.map((m) => `<div class="bubble ${m.who === "caller" ? "caller" : "assistant"}"><b>${m.who === "caller" ? "Caller" : "Assistant"}</b><br>${ui.esc(m.text)}</div>`).join("");
+    } catch (e) {
+      return alert(e.message);
+    } finally { t.disabled = false; }
+  }
+  box.hidden = !box.hidden;
+  t.textContent = box.hidden ? "Read the conversation" : "Close the conversation";
+  t.setAttribute("aria-expanded", String(!box.hidden));
+}
+
+async function download(ui, t) {
+  t.disabled = true;
+  try {
+    const { text } = await ui.api("calls/export");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text || "No conversations yet."], { type: "text/plain" }));
+    a.download = `conversations-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  } catch (e) { alert(e.message); } finally { t.disabled = false; }
 }
 
 export async function callsChange(ui, el) {

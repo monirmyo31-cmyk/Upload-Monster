@@ -125,6 +125,7 @@ export class CallSession {
    */
   onPrompt(text) {
     this.transcript.push({ who: "caller", text });
+    this.saveProgress();
     this.pending = this.pending ? `${this.pending} ${text}` : text;
     clearTimeout(this.holdTimer);
     // They kept talking before we said anything: drop the reply in progress and rethink.
@@ -144,6 +145,8 @@ export class CallSession {
         console.error("[call] turn failed:", e);
         this.failed = true;
         this.say(FALLBACK_LINE(this.business), true);
+        this.transcript.push({ who: "assistant", text: FALLBACK_LINE(this.business) });
+        this.saveProgress();
       }).then(resolve);
     };
     if (wait > 0) this.holdTimer = setTimeout(go, wait);
@@ -240,6 +243,7 @@ export class CallSession {
     this.say("", true);
     if (spoken.trim()) this.transcript.push({ who: "assistant", text: spoken.trim() });
     if (promo) this.transcript.push({ who: "assistant", text: promo });
+    this.saveProgress();
     if (this.ending) this.hangUpAfter(`${spoken} ${promo}`);
   }
 
@@ -335,6 +339,22 @@ export class CallSession {
     return c;
   }
 
+  /** Adds or replaces this call in the business's records. */
+  saveCall(rec) {
+    const copy = structuredClone(rec);
+    return this.store.update(this.business.id, (r) => {
+      const i = r.calls.findIndex((c) => c.id === copy.id);
+      if (i < 0) r.calls.push(copy);
+      else r.calls[i] = copy;
+    });
+  }
+
+  /** Saves the conversation as it goes, so a restart in the middle of a call doesn't lose it. */
+  saveProgress() {
+    if (this.finished) return;
+    this.saveCall({ ...this.record, outcomes: this.outcomes }).catch((e) => console.error("[call] save failed", e));
+  }
+
   /** Called when the call is over. Saves the call and reports a hang-up with nothing left. */
   async finish() {
     if (this.finished) return;
@@ -342,7 +362,7 @@ export class CallSession {
     if (this.current) this.current.abort();
     await this.chain.catch(() => {});
     const rec = { ...this.record, endedAt: this.now().toISOString(), outcomes: this.outcomes };
-    await this.store.update(this.business.id, (r) => { r.calls.push(rec); });
+    await this.saveCall(rec);
     if (!this.outcomes.length && this.business.notifySms !== false) {
       const said = this.transcript.filter((t) => t.who === "caller").map((t) => t.text).join(" ").slice(0, 300);
       await this.notify(this.business, `Missed call from ${rec.from || "unknown number"}, no message left.${said ? ` They said: "${said}"` : ""}`);

@@ -83,6 +83,7 @@ export class CallLog {
         line: b?.id || "", dialed: normalize(c.to), forwardedFrom: normalize(c.forwardedFrom),
         phone: known ? caller : "", name: contact?.name || "", business: contact?.business || "", address: contact?.address || "",
         place: known ? numberPlace(caller) : "",
+        conversation: !!call?.transcript?.some((t) => t.who === "caller"),
         internal: ours.has(caller), ignored: ignored.has(caller),
         afterHours: !!b && Object.values(b.hours || {}).some((h) => h.length) && !isOpen(new Date(c.at), b),
         ...(c.direction === "in" ? outcome(call, rec) : { result: "outgoing", about: "", urgent: false }),
@@ -107,6 +108,27 @@ export class CallLog {
       }, b, call);
     }
     return rows.sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  /** The words of one call, by its row ID. Null if we have none. */
+  conversation(sid) {
+    for (const b of this.store.listBusinesses()) {
+      const call = this.store.records(b.id).calls.find((c) => c.callSid === sid);
+      if (call) return (call.transcript || []).map(({ who, text }) => ({ who, text }));
+    }
+    return null;
+  }
+
+  /** Every saved conversation as plain text, newest first, for a copy to keep somewhere else. */
+  exportText() {
+    const tz = this.store.getProfile(this.deskId).timezone;
+    const when = new Intl.DateTimeFormat("en-US", { timeZone: tz, dateStyle: "full", timeStyle: "short" });
+    return this.rows().filter((r) => r.conversation).map((r) => [
+      when.format(new Date(r.at)),
+      [r.business, r.name, r.phone || "Hidden number", r.place].filter(Boolean).join(", "),
+      `Line: ${this.store.getProfile(r.line).businessName}`, "",
+      ...this.conversation(r.id).map((t) => `${t.who === "caller" ? "Caller" : "Assistant"}: ${t.text}`),
+    ].join("\n")).join(`\n\n${"-".repeat(40)}\n\n`);
   }
 
   /** What the Calls tab shows. `line` is a business ID or "" for all, `days` is 0 for all time. */
