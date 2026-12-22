@@ -17,6 +17,7 @@ import { SupportDesk } from "./lib/support.mjs";
 import { findContact, upsertContact, greetingFor } from "./lib/contacts.mjs";
 import { Push } from "./lib/push.mjs";
 import { shouldCallOwner } from "./lib/alerts.mjs";
+import { CallLog } from "./lib/calls.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -32,12 +33,14 @@ let client = null;
 const anthropic = () => (client ||= new Anthropic());
 const DESK = process.env.SUPPORT_DESK || "usapre";
 const practice = new PracticeCalls({ store, client: anthropic, model: MODEL, deskId: DESK });
+const phone = TWILIO_SID && TWILIO_TOKEN
+  ? new TwilioPhone({ accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, webhook: PUBLIC_URL + "/voice/incoming" }) : null;
+const callLog = new CallLog({ store, deskId: DESK, phone });
 const support = new SupportDesk({
   store, practice, client: anthropic, deskId: DESK,
   model: process.env.TECHNICIAN_MODEL || undefined,
   enabled: process.env.TECHNICIAN !== "off",
-  phone: TWILIO_SID && TWILIO_TOKEN
-    ? new TwilioPhone({ accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, webhook: PUBLIC_URL + "/voice/incoming" }) : null,
+  phone,
   alert: (id, m) => push.send(id, m),
   // Off until US carriers approve texting from our numbers (A2P 10DLC).
   text: process.env.SUPPORT_TEXTS === "on"
@@ -228,6 +231,21 @@ async function api(req, res, url) {
       try { return json(res, 200, await support.act(parts[4], parts[5])); } catch (e) { return json(res, 409, { error: e.message }); }
     }
   }
+  // Every line's calls, so only the business that runs the service gets it.
+  if (what === "calls" && support.isDesk(id)) {
+    if (req.method === "GET") {
+      return json(res, 200, callLog.view({ line: url.searchParams.get("line") || "", days: +url.searchParams.get("days") || 0 }));
+    }
+    if (req.method === "POST" && parts[4] === "refresh") {
+      await callLog.refreshNow();
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && parts[4] === "ignore") {
+      const { phone, ignore } = await readJson(req);
+      try { await callLog.setIgnored(phone, !!ignore); } catch (e) { return json(res, 400, { error: e.message }); }
+      return json(res, 200, { ok: true });
+    }
+  }
   if (what === "practice") {
     const pid = parts[4], action = parts[5];
     if (!pid && req.method === "POST") {
@@ -342,6 +360,7 @@ function loadEnv(file) {
 
 server.listen(PORT, () => {
   support.resume();
+  if (support.active) callLog.start();
   console.log(`Answering service on ${PUBLIC_URL}`);
   console.log(`  Owner app:      ${PUBLIC_URL}/app/`);
   console.log(`  Twilio webhook: ${PUBLIC_URL}/voice/incoming`);

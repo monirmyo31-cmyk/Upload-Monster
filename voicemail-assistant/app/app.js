@@ -1,4 +1,6 @@
 // Owner app: messages, bookings, what the assistant knows, and phone setup.
+import { renderCalls, callsClick, callsChange } from "./calls.js";
+
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const DAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
@@ -674,8 +676,12 @@ async function load() {
   const waiting = sup?.desk ? sup.tickets.filter((t) => ["needs_approval", "needs_owner"].includes(t.status)).length : 0;
   const tab = $('#tabs [data-view="support"]');
   tab.hidden = !sup;
+  $('#tabs [data-view="calls"]').hidden = !sup?.desk;
+  if (!sup?.desk && view === "calls") view = "inbox";
   tab.textContent = sup?.desk ? `Support${waiting ? ` (${waiting})` : ""}` : "Help";
 }
+
+const callsUi = { api, el: $("#calls"), esc, fmtWhen, fmtTime, callLink, fmtPhone, showing: () => view === "calls" && !document.hidden };
 
 async function show(v) {
   if (v !== "practice" && pc.id) pcHangUp();
@@ -689,6 +695,7 @@ async function show(v) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
   try {
     if (v === "inbox") renderInbox();
+    if (v === "calls") await renderCalls(callsUi);
     if (v === "bookings") renderBookings();
     if (v === "business") renderBusiness();
     if (v === "setup") await renderSetup();
@@ -710,6 +717,7 @@ document.addEventListener("click", async (e) => {
   if (!t) return;
   if (t.dataset.view) return show(t.dataset.view);
   if (t.id === "refresh") return refresh();
+  if (t.closest("#calls") && (await callsClick(callsUi, t))) return;
   if (t.id === "alertsOn") return alertsOn();
   if (t.id === "alertsOff") return alertsOff();
   if (t.id === "testAlert") return api("push/test", { method: "POST" }).then((r) => { if (!r.sent) alert("No phone got it. Turn alerts off and on again."); });
@@ -784,6 +792,7 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("change", async (e) => {
+  if (e.target.closest("#calls")) return callsChange(callsUi, e.target);
   if (e.target.id !== "importFile" || !e.target.files[0]) return;
   const list = parseContactsFile(await e.target.files[0].text());
   const n = list.length ? await saveContacts(list, "phone") : 0;

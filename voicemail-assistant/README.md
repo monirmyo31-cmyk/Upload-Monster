@@ -33,7 +33,7 @@ Phone settings. The app's Setup tab has tap-to-dial buttons for each carrier.
 
 ## The owner app
 
-An installable web app (Chrome on Android: menu > "Install app"). It has seven tabs:
+An installable web app (Chrome on Android: menu > "Install app"). It has these tabs:
 
 - **Messages**: who called, their number (tap to call back), what they need, urgent first, with the call transcript.
 - **Bookings**: visits the assistant booked as requests. Confirm, mark done, cancel or restore.
@@ -44,6 +44,11 @@ An installable web app (Chrome on Android: menu > "Install app"). It has seven t
 - **Setup**: the AI number and forwarding codes for each carrier.
 
 - **Help**: report a problem to the AI technician and read what it did. For the business that runs support this tab is **Support**, with everyone's reports.
+
+- **Calls**: only for the business that runs support. Every call on every line: who called, the number they dialed
+  (including the cell it was forwarded from), where the number was issued, and marketing numbers with a plain explanation
+  of each. Twilio's call log is fetched once an hour. "Not a customer" leaves a number out of the counts.
+  Places come from `lib/area-codes.json`, built from Google's libphonenumber data (Apache License 2.0).
 
 The owner signs in with the business ID and a key (`npm run show-key` prints it).
 

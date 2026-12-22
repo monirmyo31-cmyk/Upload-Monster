@@ -137,6 +137,21 @@ export class TwilioPhone {
     return calls.map((c) => ({ at: c.start_time, status: c.status, seconds: +c.duration || 0, forwarded: !!c.forwarded_from }));
   }
 
+  /** Every call on the account, in and out, newest first. Twilio keeps 13 months. */
+  async callLog() {
+    const out = [];
+    let page = `/Calls.json?${new URLSearchParams({ PageSize: 1000 })}`;
+    for (let i = 0; page && i < 20; i++) {
+      const body = await this.request(page);
+      out.push(...body.calls);
+      page = body.next_page_uri && body.next_page_uri.slice(body.next_page_uri.indexOf("/Calls.json"));
+    }
+    return out.filter((c) => c.start_time).map((c) => ({
+      sid: c.sid, at: new Date(c.start_time).toISOString(), direction: c.direction === "inbound" ? "in" : "out",
+      from: c.from, to: c.to, forwardedFrom: c.forwarded_from || "", seconds: +c.duration || 0, status: c.status,
+    }));
+  }
+
   async texts(from, to) {
     const { messages } = await this.request(`/Messages.json?${new URLSearchParams({ From: from, To: to, PageSize: 5 })}`);
     return messages.map((m) => ({ at: m.date_sent, status: m.status, error_code: m.error_code }));
