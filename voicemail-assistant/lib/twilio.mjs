@@ -63,6 +63,41 @@ export async function sendSms({ accountSid, authToken, from, to, body }) {
   return true;
 }
 
+/** Says phone numbers digit by digit: "+12164137049" -> "2 1 6, 4 1 3, 7 0 4 9". */
+export function spokenNumbers(text) {
+  return String(text).replace(/\+?1?\(?(\d{3})\)?[ -.]?(\d{3})[ -.]?(\d{4})\b/g,
+    (_, a, b, c) => `${a.split("").join(" ")}, ${b.split("").join(" ")}, ${c.split("").join(" ")}`);
+}
+
+/** TwiML for an alert call to the owner: reads the alert twice, then hangs up. */
+export function alertTwiml(intro, text) {
+  const say = (t) => `<Say voice="Polly.Matthew">${xmlEscape(t)}</Say>`;
+  const body = spokenNumbers(text);
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response><Pause length="1"/>${say(intro)}<Pause length="1"/>${say(body)}<Pause length="1"/>${say("Again.")}${say(body)}${say("It's also in your app. Goodbye.")}<Hangup/></Response>`;
+}
+
+/** Phones someone from one of our numbers and plays TwiML. Voice calls need no texting registration. */
+export async function placeCall({ accountSid, authToken, from, to, twiml, timeout = 25 }) {
+  if (!accountSid || !authToken || !from || !to) {
+    console.log(`[call] not placed (Twilio not configured) to ${to}`);
+    return false;
+  }
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`, {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ From: from, To: to, Twiml: twiml, Timeout: String(timeout) }),
+  });
+  if (!res.ok) {
+    console.error(`[call] Twilio refused (${res.status}): ${await res.text()}`);
+    return false;
+  }
+  return true;
+}
+
 /** Looks at, and reconnects, the phone numbers on our Twilio account. */
 export class TwilioPhone {
   constructor({ accountSid, authToken, webhook, fetch: f = fetch }) {

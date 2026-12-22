@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { WebSocketServer } from "ws";
 import { Store } from "./lib/store.mjs";
 import { CallSession } from "./lib/agent.mjs";
-import { relayTwiml, sayTwiml, emptyTwiml, validSignature, sendSms, TwilioPhone } from "./lib/twilio.mjs";
+import { relayTwiml, sayTwiml, emptyTwiml, validSignature, sendSms, placeCall, alertTwiml, TwilioPhone } from "./lib/twilio.mjs";
 import { forwardingSteps, telLink } from "./lib/forwarding.mjs";
 import { hoursText } from "./lib/prompt.mjs";
 import { PracticeCalls } from "./lib/practice.mjs";
@@ -16,6 +16,7 @@ import { checkProfile } from "./lib/profile.mjs";
 import { SupportDesk } from "./lib/support.mjs";
 import { findContact, upsertContact, greetingFor } from "./lib/contacts.mjs";
 import { Push } from "./lib/push.mjs";
+import { shouldCallOwner } from "./lib/alerts.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -53,6 +54,13 @@ async function notifyOwner(business, text) {
     body: urgent ? text.slice(7) : text,
     urgent,
   }).catch((e) => console.error("[push]", e));
+  if (shouldCallOwner(business, text, new Date())) {
+    // A phone call needs nothing set up on the owner's side: he just picks up.
+    await placeCall({
+      accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, from: business.aiNumber, to: business.ownerCell,
+      twiml: alertTwiml(`This is your ${business.businessName} answering assistant${urgent ? " with an urgent message" : ""}.`, urgent ? text.slice(7) : text),
+    }).catch((e) => console.error("[call]", e));
+  }
   if (business.notifySms === false) return;
   await sendSms({
     accountSid: TWILIO_SID, authToken: TWILIO_TOKEN,
@@ -97,6 +105,11 @@ async function incomingCall(req, res, url) {
     return send(res, 200, sayTwiml("Sorry, this number isn't set up yet. Goodbye."), "text/xml");
   }
   console.log(`[voice] ${business.id}: call from ${params.From} (forwarded from ${params.ForwardedFrom || "n/a"})`);
+  if (params.From && params.From === business.aiNumber) {
+    // Our own alert call to the owner went unanswered and his phone forwarded it back here. Don't answer it.
+    console.log(`[voice] ${business.id}: own alert call came back, hanging up`);
+    return send(res, 200, emptyTwiml, "text/xml");
+  }
   const wsUrl = PUBLIC_URL.replace(/^http/, "ws") + "/relay";
   const greeting = greetingFor(business, findContact(store.records(business.id), params.From));
   send(res, 200, relayTwiml({ wsUrl, actionUrl: PUBLIC_URL + "/voice/after", business, greeting }), "text/xml");

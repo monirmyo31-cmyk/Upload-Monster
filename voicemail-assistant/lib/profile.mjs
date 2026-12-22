@@ -33,6 +33,7 @@ export const FIXABLE = {
   rules: { label: "Rules for the assistant", ok: textList },
   emergencyService: { label: "Emergencies", ok: text(1000) },
   notifySms: { label: "Text alerts", ok: bool },
+  callAlerts: { label: "Call alerts", ok: bool },
   bookings: { label: "Booking visits", ok: bool },
 };
 
