@@ -38,6 +38,7 @@ const support = new SupportDesk({
   enabled: process.env.TECHNICIAN !== "off",
   phone: TWILIO_SID && TWILIO_TOKEN
     ? new TwilioPhone({ accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, webhook: PUBLIC_URL + "/voice/incoming" }) : null,
+  alert: (id, m) => push.send(id, m),
   // Off until US carriers approve texting from our numbers (A2P 10DLC).
   text: process.env.SUPPORT_TEXTS === "on"
     ? ({ to, body }) => sendSms({ accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, from: store.getProfile(DESK).aiNumber, to, body }) : null,

@@ -15,6 +15,7 @@ export class SupportDesk {
    * @param o.phone     TwilioPhone, or null when Twilio isn't set up
    * @param o.practice  PracticeCalls, for test calls that save nothing
    * @param o.text      async ({ to, body }) => boolean, or null when texting reports is off
+   * @param o.alert     async (deskId, { title, body }) => void, a phone notification to the desk's app
    * @param o.enabled   false: complaints are saved, but the technician doesn't run
    */
   constructor(o) {
@@ -112,8 +113,14 @@ export class SupportDesk {
 
   /** Texts both sides, if texting is on. The app always shows the reports. */
   async report(id) {
-    if (!this.text) return;
     const t = this.tickets().find((x) => x.id === id);
+    if (this.alert && ["needs_approval", "needs_owner"].includes(t.status)) {
+      await this.alert(this.deskId, {
+        title: t.status === "needs_approval" ? "Support: approval needed" : "Support: needs you",
+        body: `${t.customerName || t.phone || "Unknown customer"}: ${t.ownerReport || t.problem || ""}`.slice(0, 300),
+      }).catch((e) => console.error("[support alert]", e));
+    }
+    if (!this.text) return;
     const desk = this.store.getProfile(this.deskId);
     // Only the cell we have on file: never a number somebody gave on the phone.
     const cell = t.customerId && this.store.getProfile(t.customerId).ownerCell;
