@@ -9,10 +9,15 @@ const at = (iso) => new Date(iso);
 test("urgent messages call any time", () => {
   assert.equal(shouldCallOwner(b, "URGENT Message from Isabelle: fryer down", at("2026-12-22T07:00:00Z")), true); // 2 AM Ohio
 });
-test("other messages call only 7 AM to 9 PM", () => {
-  assert.equal(shouldCallOwner(b, "Message from Bob: call me", at("2026-12-22T15:00:00Z")), true); // 10 AM
-  assert.equal(shouldCallOwner(b, "Message from Bob: call me", at("2026-12-22T03:00:00Z")), false); // 10 PM
-  assert.equal(shouldCallOwner(b, "Message from Bob: call me", at("2026-12-22T11:30:00Z")), false); // 6:30 AM
+test("every message calls any hour by default", () => {
+  assert.equal(shouldCallOwner(b, "Message from Bob: call me", at("2026-12-22T03:00:00Z")), true); // 10 PM
+  assert.equal(shouldCallOwner(b, "New booking: Tue 9 AM", at("2026-12-22T08:00:00Z")), true); // 3 AM
+});
+test("with quiet hours, non-urgent ones call only 7 AM to 9 PM", () => {
+  const q = { ...b, callAlertsQuiet: true };
+  assert.equal(shouldCallOwner(q, "Message from Bob: call me", at("2026-12-22T15:00:00Z")), true); // 10 AM
+  assert.equal(shouldCallOwner(q, "Message from Bob: call me", at("2026-12-22T03:00:00Z")), false); // 10 PM
+  assert.equal(shouldCallOwner(q, "URGENT Message from Bob", at("2026-12-22T03:00:00Z")), true);
 });
 test("no call for hang-ups, when off, or without numbers", () => {
   const noon = at("2026-12-22T17:00:00Z");
