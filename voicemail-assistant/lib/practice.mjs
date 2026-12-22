@@ -17,7 +17,8 @@ class ScratchStore {
 }
 
 export class PracticeCalls {
-  constructor({ store, client, model }) {
+  constructor({ store, client, model, deskId }) {
+    this.deskId = deskId; // the business that takes problem reports
     this.store = store;
     this.client = client;
     this.model = model;
@@ -29,7 +30,12 @@ export class PracticeCalls {
   start(business, callerId = "") {
     const id = crypto.randomBytes(8).toString("hex");
     const entry = { businessId: business.id, out: [], ended: false, seen: Date.now(), notes: [] };
+    const support = business.id === this.deskId && {
+      callerPrompt: () => "",
+      openTicket: async () => ({ id: "practice", customerId: "practice" }),
+    };
     entry.session = new CallSession({
+      support: support || undefined,
       client: typeof this.client === "function" ? this.client() : this.client,
       model: this.model,
       store: new ScratchStore(this.store, business.id),
@@ -79,7 +85,7 @@ export class PracticeCalls {
     await e.session.onPrompt(text);
     e.onToken = null;
     const willEnd = e.session.ending;
-    return { reply: e.out.join("").trim(), ended: willEnd, wouldText: e.notes };
+    return { reply: e.out.join("").trim(), ended: willEnd, wouldText: e.notes, failed: !!e.session.failed };
   }
 
   /** The owner pressed Stop while the assistant was still thinking or talking. */

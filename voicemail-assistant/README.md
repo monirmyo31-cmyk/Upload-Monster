@@ -33,7 +33,7 @@ Phone settings. The app's Setup tab has tap-to-dial buttons for each carrier.
 
 ## The owner app
 
-An installable web app (Chrome on Android: menu > "Install app"). It has six tabs:
+An installable web app (Chrome on Android: menu > "Install app"). It has seven tabs:
 
 - **Messages**: who called, their number (tap to call back), what they need, urgent first, with the call transcript.
 - **Bookings**: visits the assistant booked as requests. Confirm, mark done, cancel or restore.
@@ -43,7 +43,41 @@ An installable web app (Chrome on Android: menu > "Install app"). It has six tab
 - **Practice**: talk to the assistant from the app as if you were a caller, by voice or typing. **Mute** turns your microphone off, **Stop** cuts the assistant off mid-sentence, **Hang up** ends it. Nothing is saved, no slot is taken, and no text is sent; the app shows what would have been texted.
 - **Setup**: the AI number and forwarding codes for each carrier.
 
+- **Help**: report a problem to the AI technician and read what it did. For the business that runs support this tab is **Support**, with everyone's reports.
+
 The owner signs in with the business ID and a key (`npm run show-key` prints it).
+
+## The AI technician
+
+When a customer (a business using this service) says something isn't working, the technician looks
+into it, fixes what it safely can, tests the fix, and writes one report for the customer and one for us.
+
+```
+Customer calls the support number      Customer writes in their app's Help tab
+(the usapre profile's AI number)                     │ signed in
+      │ report_problem tool, caller ID               │
+      └──────────────► ticket ◄──────────────────────┘
+                          │
+                    AI technician (lib/technician.mjs)
+              checks ► fixes or suggests ► tests again ► reports
+                          │
+        Support tab: report, before and after, Approve / Undo
+        Help tab, or calling back: the customer's report
+```
+
+| | Signed-in app | Phone (caller ID, which can be faked) | Number not on file |
+|---|---|---|---|
+| Reconnect the phone line to this server | does it | does it | no |
+| Greeting, hours, services, answers, rules, bookings, text alerts | does it, can be undone | waits for approval | no |
+| Read what callers said | yes | no | no |
+| Bugs in the code, billing, other products, carrier forwarding | reports it | reports it | reports it |
+
+- These limits are enforced in code, not only in the prompt. It has no shell and sees one customer at a time.
+- "Fixed" is only accepted after a check that passed following the fix.
+- It runs at most 10 times a day, 3 per customer. "Run again" in the Support tab goes past that.
+- Reports show in the app, and the phone assistant reads the update to a customer who calls back.
+  Texting them needs A2P 10DLC, then `SUPPORT_TEXTS=on`.
+- It uses `claude-opus-5-6`, which needs 30-day data retention on the Claude account.
 
 ## Run it
 

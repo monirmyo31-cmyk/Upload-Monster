@@ -80,6 +80,7 @@ export class Store {
   records(id) {
     const rec = JSON.parse(fs.readFileSync(path.join(this.bdir(id), "records.json"), "utf8"));
     rec.contacts ||= [];
+    rec.tickets ||= [];
     return rec;
   }
 
@@ -89,6 +90,7 @@ export class Store {
       const file = path.join(this.bdir(id), "records.json");
       const rec = JSON.parse(fs.readFileSync(file, "utf8"));
       rec.contacts ||= [];
+      rec.tickets ||= [];
       const result = fn(rec);
       this.writeJson(file, rec);
       return result;

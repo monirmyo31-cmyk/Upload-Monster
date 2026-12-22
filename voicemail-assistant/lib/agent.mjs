@@ -47,6 +47,18 @@ export const TOOLS = [
   tool("end_call", "Hangs up after you have said goodbye.", {}),
 ];
 
+/** Only for the business that runs support for our customers (see support.mjs). */
+export const REPORT_PROBLEM = tool("report_problem",
+  "Reports that something a customer got from us isn't working. The support technician starts on it right away.",
+  {
+    caller_name: { type: "string" },
+    business_name: { type: "string", description: "The business they are with, or empty string" },
+    callback_number: { type: "string", description: "Confirmed phone number" },
+    product: { type: "string", description: "Which tool, for example Voicemail Assistant" },
+    problem: { type: "string", description: "What isn't working, what they expected and when it started, in their words" },
+    urgent: { type: "boolean", description: "True if they are missing calls or losing business right now" },
+  });
+
 export const DEFAULT_PROMO =
   "This call was answered by an AI assistant from MonirMyo dot com. Want one for your business? Visit MonirMyo dot com.";
 
@@ -66,6 +78,7 @@ export class CallSession {
    * @param o.business business profile
    * @param o.call     { callSid, from, callerName }
    * @param o.send     (msg) => void, sends a ConversationRelay message
+   * @param o.support  { openTicket, callerPrompt }, only when this business runs support
    * @param o.notify   async (business, text) => void, texts the owner
    */
   constructor(o) {
@@ -85,9 +98,11 @@ export class CallSession {
     this.contact = findContact(o.store.records(o.business.id), this.record.from);
     if (this.contact) this.record.contact = this.contact.name || this.contact.business;
     this.greeting = greetingFor(o.business, this.contact);
+    this.tools = o.support ? [...TOOLS, REPORT_PROBLEM] : TOOLS;
+    const earlier = o.support?.callerPrompt(this.record.from);
     this.system = [
-      { type: "text", text: businessPrompt(o.business), cache_control: { type: "ephemeral" } },
-      { type: "text", text: `${callPrompt(o.business, this.record, this.now())}\nYour greeting (already spoken): "${this.greeting}"\n\n${contactPrompt(this.contact)}` },
+      { type: "text", text: businessPrompt(o.business, { supportDesk: !!o.support }), cache_control: { type: "ephemeral" } },
+      { type: "text", text: `${callPrompt(o.business, this.record, this.now())}\nYour greeting (already spoken): "${this.greeting}"\n\n${contactPrompt(this.contact)}${earlier ? `\n\n${earlier}` : ""}` },
     ];
     this.transcript.push({ who: "assistant", text: this.greeting });
     if (o.warm) this.warmUp();
@@ -97,7 +112,7 @@ export class CallSession {
   warmUp() {
     this.client.beta.messages.create({
       model: this.model, max_tokens: 1, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-      output_config: { effort: "low" }, system: this.system, tools: TOOLS,
+      output_config: { effort: "low" }, system: this.system, tools: this.tools,
       messages: [{ role: "user", content: "(call connected)" }],
     }).catch(() => {});
   }
@@ -127,6 +142,7 @@ export class CallSession {
       const resolve = () => waiters.forEach((w) => w());
       this.chain = this.chain.then(() => this.turn(said)).catch((e) => {
         console.error("[call] turn failed:", e);
+        this.failed = true;
         this.say(FALLBACK_LINE(this.business), true);
       }).then(resolve);
     };
@@ -163,7 +179,7 @@ export class CallSession {
         fallbacks: "default",
         output_config: { effort: "low" },
         system: this.system,
-        tools: TOOLS,
+        tools: this.tools,
         messages: this.messages,
       });
       this.current = stream;
@@ -291,6 +307,18 @@ export class CallSession {
         name: input.name, business: input.business_name, address: input.address, notes: input.notes,
       }));
       return c ? "Saved for next time." : "Can't save: no caller ID on this call.";
+    }
+
+    if (name === "report_problem" && this.support) {
+      const t = await this.support.openTicket({
+        via: "phone", from: this.record.from, name: input.caller_name, businessName: input.business_name,
+        callback: normalize(input.callback_number) || input.callback_number, product: input.product, problem: input.problem, urgent: input.urgent,
+      });
+      this.outcomes.push({ type: "ticket", id: t.id });
+      await this.notify(b, `${input.urgent ? "URGENT " : ""}Problem report from ${input.caller_name || "a caller"} (${this.record.from}): ${input.problem}`);
+      return t.customerId
+        ? "Saved. Tell them the technician is looking at it now, and that they can call this number back for an update or see it in their app under Help."
+        : `Saved. This phone number isn't on file, so tell them ${b.ownerName || "the owner"} will look at it and call back.`;
     }
 
     if (name === "end_call") {

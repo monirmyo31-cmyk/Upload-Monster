@@ -8,10 +8,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { WebSocketServer } from "ws";
 import { Store } from "./lib/store.mjs";
 import { CallSession } from "./lib/agent.mjs";
-import { relayTwiml, sayTwiml, emptyTwiml, validSignature, sendSms } from "./lib/twilio.mjs";
+import { relayTwiml, sayTwiml, emptyTwiml, validSignature, sendSms, TwilioPhone } from "./lib/twilio.mjs";
 import { forwardingSteps, telLink } from "./lib/forwarding.mjs";
 import { hoursText } from "./lib/prompt.mjs";
 import { PracticeCalls } from "./lib/practice.mjs";
+import { checkProfile } from "./lib/profile.mjs";
+import { SupportDesk } from "./lib/support.mjs";
 import { parseVoice } from "./lib/voice.mjs";
 import { findContact, upsertContact, greetingFor } from "./lib/contacts.mjs";
 
@@ -27,7 +29,18 @@ const MODEL = process.env.AI_MODEL || undefined;
 const store = new Store(process.env.DATA_DIR || path.join(here, "data"), path.join(here, "businesses"));
 let client = null;
 const anthropic = () => (client ||= new Anthropic());
-const practice = new PracticeCalls({ store, client: anthropic, model: MODEL });
+const DESK = process.env.SUPPORT_DESK || "usapre";
+const practice = new PracticeCalls({ store, client: anthropic, model: MODEL, deskId: DESK });
+const support = new SupportDesk({
+  store, practice, client: anthropic, deskId: DESK,
+  model: process.env.TECHNICIAN_MODEL || undefined,
+  enabled: process.env.TECHNICIAN !== "off",
+  phone: TWILIO_SID && TWILIO_TOKEN
+    ? new TwilioPhone({ accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, webhook: PUBLIC_URL + "/voice/incoming" }) : null,
+  // Off until US carriers approve texting from our numbers (A2P 10DLC).
+  text: process.env.SUPPORT_TEXTS === "on"
+    ? ({ to, body }) => sendSms({ accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, from: store.getProfile(DESK).aiNumber, to, body }) : null,
+});
 
 async function notifyOwner(business, text) {
   if (business.notifySms === false) return;
@@ -105,6 +118,7 @@ wss.on("connection", (ws) => {
       if (!business) return ws.close();
       session = new CallSession({
         client: anthropic(), store, business, model: MODEL, send: sendMsg, notify: notifyOwner, warm: true,
+        support: support.isDesk(business.id) ? { openTicket: (t) => support.open(t), callerPrompt: (p) => support.callerPrompt(p) } : undefined,
         call: { callSid: m.callSid, from: m.from, callerName: m.callerName },
       });
     } else if (m.type === "prompt" && session) {
@@ -144,7 +158,8 @@ async function api(req, res, url) {
     const body = await readJson(req);
     const problem = checkProfile(body);
     if (problem) return json(res, 400, { error: problem });
-    store.saveProfile(id, body);
+    // The AI number decides whose calls these are, so it's set on the server, not from the app.
+    store.saveProfile(id, { ...body, aiNumber: store.getProfile(id).aiNumber });
     return json(res, 200, store.getProfile(id));
   }
   if (what === "records" && req.method === "GET") {
@@ -175,6 +190,19 @@ async function api(req, res, url) {
       return x;
     });
     return m ? json(res, 200, m) : json(res, 404, { error: "Not found" });
+  }
+  if (what === "support" && support.active) {
+    const desk = support.isDesk(id);
+    if (req.method === "GET") return json(res, 200, { desk, tickets: (desk ? support.tickets() : support.forCustomer(id)).toReversed().slice(0, 100) });
+    if (req.method === "POST" && !parts[4]) {
+      const { problem } = await readJson(req);
+      if (!String(problem || "").trim()) return json(res, 400, { error: "Tell us what isn't working" });
+      const t = await support.open({ via: "app", customerId: id, product: "Voicemail Assistant", problem: String(problem).trim() });
+      return json(res, 200, { id: t.id });
+    }
+    if (req.method === "POST" && desk) {
+      try { return json(res, 200, await support.act(parts[4], parts[5])); } catch (e) { return json(res, 409, { error: e.message }); }
+    }
   }
   if (what === "practice") {
     const pid = parts[4], action = parts[5];
@@ -245,21 +273,6 @@ async function tts(req, res, business) {
   res.end();
 }
 
-function checkProfile(b) {
-  if (!b || typeof b !== "object") return "Missing profile";
-  if (!String(b.businessName || "").trim()) return "Business name is required";
-  if (!String(b.greeting || "").trim()) return "Greeting is required";
-  try { new Intl.DateTimeFormat("en-US", { timeZone: b.timezone }); } catch { return "Unknown time zone"; }
-  for (const [day, ranges] of Object.entries(b.hours || {})) {
-    for (const r of ranges) {
-      if (!Array.isArray(r) || r.length !== 2 || !r.every((t) => /^\d{2}:\d{2}$/.test(t)) || r[0] >= r[1]) {
-        return `Hours for ${day} look wrong`;
-      }
-    }
-  }
-  return null;
-}
-
 // ---------- helpers ----------
 
 function readBody(req, limit = 200_000) {
@@ -308,6 +321,7 @@ function loadEnv(file) {
 }
 
 server.listen(PORT, () => {
+  support.resume();
   console.log(`Answering service on ${PUBLIC_URL}`);
   console.log(`  Owner app:      ${PUBLIC_URL}/app/`);
   console.log(`  Twilio webhook: ${PUBLIC_URL}/voice/incoming`);

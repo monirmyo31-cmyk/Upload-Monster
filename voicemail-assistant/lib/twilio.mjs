@@ -61,3 +61,48 @@ export async function sendSms({ accountSid, authToken, from, to, body }) {
   }
   return true;
 }
+
+/** Looks at, and reconnects, the phone numbers on our Twilio account. */
+export class TwilioPhone {
+  constructor({ accountSid, authToken, webhook, fetch: f = fetch }) {
+    this.base = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}`;
+    this.auth = "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64");
+    this.webhook = webhook;
+    this.fetch = f;
+  }
+
+  async request(path, form) {
+    const res = await this.fetch(this.base + path, {
+      method: form ? "POST" : "GET",
+      headers: { Authorization: this.auth, ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+      body: form && new URLSearchParams(form),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw new Error(`Twilio answered ${res.status}`);
+    return res.json();
+  }
+
+  /** Our number and whether calls to it reach this server. Null if it isn't ours. */
+  async line(number) {
+    const { incoming_phone_numbers: list } = await this.request(`/IncomingPhoneNumbers.json?${new URLSearchParams({ PhoneNumber: number })}`);
+    const n = list.find((x) => x.phone_number === number);
+    if (!n) return null;
+    // ?b=<id> on the webhook is allowed, see incomingCall in server.mjs. Twilio ignores voice_url if an app or trunk is set.
+    const connected = (n.voice_url || "").split("?")[0] === this.webhook && n.voice_method === "POST" && !n.voice_application_sid && !n.trunk_sid;
+    return { sid: n.sid, voiceUrl: n.voice_url, connected };
+  }
+
+  reconnect(sid) {
+    return this.request(`/IncomingPhoneNumbers/${sid}.json`, { VoiceUrl: this.webhook, VoiceMethod: "POST", VoiceApplicationSid: "", TrunkSid: "" });
+  }
+
+  async calls(number) {
+    const { calls } = await this.request(`/Calls.json?${new URLSearchParams({ To: number, PageSize: 10 })}`);
+    return calls.map((c) => ({ at: c.start_time, status: c.status, seconds: +c.duration || 0, forwarded: !!c.forwarded_from }));
+  }
+
+  async texts(from, to) {
+    const { messages } = await this.request(`/Messages.json?${new URLSearchParams({ From: from, To: to, PageSize: 5 })}`);
+    return messages.map((m) => ({ at: m.date_sent, status: m.status, error_code: m.error_code }));
+  }
+}

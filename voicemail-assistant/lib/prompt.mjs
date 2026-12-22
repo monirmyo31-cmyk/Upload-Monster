@@ -19,7 +19,7 @@ export function hoursText(hours = {}) {
 }
 
 /** The stable part of the system prompt (cached across calls). */
-export function businessPrompt(b) {
+export function businessPrompt(b, { supportDesk = false } = {}) {
   const owner = b.ownerName || "the owner";
   const appt = b.appointments?.enabled
     ? `You can book a ${b.appointments.kind || "appointment"}. Visits are booked as ${b.appointments.windowMinutes || 120}-minute arrival windows. Always call check_availability before offering times, and only offer windows it returns. Offer two or three, not the whole list.${b.appointments.needsAddress ? " You need the service address for a visit." : ""}`
@@ -53,7 +53,8 @@ ${(b.rules || []).map((r) => `- ${r}`).join("\n")}
 # What you can do
 1. Answer questions using only the facts above. If you don't know, say so and offer to take a message so ${owner} can answer.
 2. Take a message with take_message: get the caller's name, the best callback number, and what it's about. Mark it urgent for emergencies.
-3. ${appt}
+3. ${appt}${supportDesk ? `
+4. Take a problem report with report_problem when a customer says something they got from ${b.businessName} isn't working. Ask what happens, when it started, and which business they are with, one question at a time, then call it. Use it instead of take_message for this. Don't try to fix it yourself, and don't promise it will be fixed or by when.` : ""}
 
 # How to talk
 - This is a phone call and everything you write is spoken aloud. Use short, plain sentences. No lists, symbols, emojis, markdown or URLs (if asked for the website, say it out loud, like "example dot com").

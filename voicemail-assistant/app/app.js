@@ -324,6 +324,59 @@ function parseContactsFile(text) {
   return out;
 }
 
+// ---------- Help and support ----------
+// Customers report a problem here. The business that runs support sees everyone's reports.
+const STATUS = { new: "Waiting", working: "Technician is on it", fixed: "Fixed", explained: "Answered", needs_approval: "Needs approval", needs_owner: "Needs a person", closed: "Closed" };
+// A setting as lines of plain text, so a change can show only the lines that differ.
+function valueLines(field, v) {
+  if (v == null) return ["Not set"];
+  if (typeof v === "boolean") return [v ? "On" : "Off"];
+  if (field === "hours") return DAYS.map(([k, n]) => `${n}: ${hoursToText(v[k]) || "Closed"}`);
+  if (field === "faqs") return v.map((f) => `${f.q} ${f.a}`);
+  return Array.isArray(v) ? v : [String(v)];
+}
+function changeHtml(c) {
+  const before = valueLines(c.field, c.before), after = valueLines(c.field, c.after);
+  const only = (a, b) => a.filter((l) => !b.includes(l)).map(esc).join("<br>") || "(nothing)";
+  return `<div class="change"><b>${esc(c.label)}</b> (${esc(c.state)})<br><span class="muted">Before:</span> ${only(before, after)}<br><span class="muted">After:</span> ${only(after, before)}</div>`;
+}
+
+async function renderSupport() {
+  const { desk, tickets } = await api("support");
+  const draft = $("#helpForm textarea")?.value || "";
+  const card = (t) => `
+    <div class="card ${t.urgent ? "urgent" : ""}">
+      <div class="row spread"><b>${esc(desk ? t.customerName || "Unknown caller" : "Your report")}</b><span class="tag ${esc(t.status)}">${STATUS[t.status] || esc(t.status)}</span></div>
+      <div class="muted">${fmtWhen(t.createdAt, profile.timezone)}${desk ? ` · ${t.via === "app" ? "from their app" : "by phone"}` : ""}</div>
+      ${desk && (t.callback || t.phone) ? `<div>${esc(t.name)} ${callLink(t.callback || t.phone)}</div>` : ""}
+      <p>${esc(t.problem)}</p>
+      ${desk ? `
+        ${t.ownerReport ? `<p><b>Technician's report:</b> ${esc(t.ownerReport)}</p>` : ""}
+        ${t.changes.map(changeHtml).join("")}
+        ${t.customerReport ? `<p class="muted"><b>Customer was told:</b> ${esc(t.customerReport)}</p>` : ""}
+        ${t.steps.length ? `<details class="transcript"><summary>What the technician did</summary>${t.steps.map((s) => `<p>${esc(s)}</p>`).join("")}</details>` : ""}
+        <div class="row">${ticketButtons(t).map(([a, n, cls]) => `<button class="small ${cls}" data-ticket="${esc(t.id)}" data-act="${a}">${n}</button>`).join("")}</div>`
+      : `<p>${esc(t.customerReport || "The technician is looking at it. Tap Refresh for the latest.")}</p>`}
+    </div>`;
+  $("#support").innerHTML = `
+    <h2>Something not working?</h2>
+    <form id="helpForm"><label>Tell the technician what's wrong <textarea name="problem" required maxlength="3000" placeholder="Like: it tells callers we're closed on Friday, but we're open.">${esc(draft)}</textarea></label>
+      <button type="submit">Send to the technician</button> <span class="error" id="helpError"></span></form>
+    <p class="muted">The technician checks your assistant and can fix its settings.</p>
+    <h2>${desk ? "Customer problems" : "Your reports"}</h2>
+    ${tickets.length ? tickets.map(card).join("") : '<p class="empty">None yet.</p>'}`;
+}
+
+function ticketButtons(t) {
+  if (["new", "working"].includes(t.status)) return [];
+  const out = [];
+  if (t.status === "needs_approval") out.push(["approve", "Approve and apply", ""], ["decline", "Decline", "danger"]);
+  if (t.changes.some((c) => c.state === "applied")) out.push(["undo", "Undo changes", "secondary"]);
+  if (t.customerId && t.status !== "closed") out.push(["rerun", "Run again", "secondary"]);
+  if (t.status !== "closed" && t.status !== "needs_approval") out.push(["close", "Close", "secondary"]);
+  return out;
+}
+
 // ---------- Practice call ----------
 // Talk to the assistant from the app. Nothing is saved and nobody is texted.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -572,6 +625,11 @@ async function load() {
   $("#title").textContent = profile.businessName;
   const unread = records.messages.filter((m) => !m.read).length;
   $('#tabs [data-view="inbox"]').textContent = unread ? `Messages (${unread})` : "Messages";
+  const sup = await api("support").catch(() => null); // not on every server
+  const waiting = sup?.desk ? sup.tickets.filter((t) => ["needs_approval", "needs_owner"].includes(t.status)).length : 0;
+  const tab = $('#tabs [data-view="support"]');
+  tab.hidden = !sup;
+  tab.textContent = sup?.desk ? `Support${waiting ? ` (${waiting})` : ""}` : "Help";
 }
 
 async function show(v) {
@@ -591,6 +649,7 @@ async function show(v) {
     if (v === "setup") await renderSetup();
     if (v === "practice") renderPractice();
     if (v === "customers") renderCustomers();
+    if (v === "support") await renderSupport();
   } catch (e) {
     $("#" + v).innerHTML = `<p class="error">${esc(e.message)}</p>`;
   }
@@ -624,6 +683,14 @@ document.addEventListener("click", async (e) => {
   if (t.id === "pcMute") return pcToggleMute();
   if (t.id === "pcStop") return pcStop();
   if (t.id === "pcHang") return pcHangUp();
+  if (t.dataset.ticket) {
+    t.disabled = true;
+    const error = await api(`support/${t.dataset.ticket}/${t.dataset.act}`, { method: "POST" }).then(() => "", (err) => err.message);
+    await load(); // settings may have changed
+    await renderSupport();
+    $("#helpError").textContent = error;
+    return;
+  }
   if (t.dataset.read) {
     await api(`messages/${t.dataset.read}`, { method: "PATCH", body: JSON.stringify({ read: t.dataset.val === "true" }) });
     return refresh();
@@ -645,6 +712,15 @@ document.addEventListener("submit", async (e) => {
   if (e.target.id === "pcForm") {
     const text = String(new FormData(e.target).get("text") || "").trim();
     if (text) pcSend(text);
+    return;
+  }
+  if (e.target.id === "helpForm") {
+    const box = e.target.elements.problem;
+    try {
+      await api("support", { method: "POST", body: JSON.stringify({ problem: box.value }) });
+      box.value = "";
+      await renderSupport();
+    } catch (err) { $("#helpError").textContent = err.message; }
     return;
   }
   if (e.target.id === "loginForm") {
