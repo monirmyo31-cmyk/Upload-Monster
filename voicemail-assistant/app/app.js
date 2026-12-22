@@ -380,7 +380,7 @@ function ticketButtons(t) {
 // ---------- Practice call ----------
 // Talk to the assistant from the app. Nothing is saved and nobody is texted.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const pc = { id: null, queue: [], tts: false, muted: false, speaking: false, waiting: false, listening: false, rec: null, log: [], status: "" };
+const pc = { id: null, queue: [], muted: false, speaking: false, waiting: false, listening: false, rec: null, log: [], status: "" };
 
 function renderPractice() {
   const active = !!pc.id;
@@ -428,7 +428,7 @@ function pcQueue(text) {
   if (!pc.speaking) pcNext();
 }
 
-async function pcNext() {
+function pcNext() {
   const text = pc.queue.shift();
   if (!text || !pc.id) {
     pc.speaking = false;
@@ -440,21 +440,6 @@ async function pcNext() {
   pcStatus("Assistant is talking. Tap Stop to cut it off.");
   const token = (pc.speakToken = {});
   const done = () => { if (pc.speakToken === token) pcNext(); };
-  if (pc.tts) {
-    try {
-      const res = await fetch(`/api/b/${auth.businessId}/tts`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.key}` }, body: JSON.stringify({ text }) });
-      if (!res.ok) throw new Error("tts");
-      const url = URL.createObjectURL(await res.blob());
-      if (pc.speakToken !== token) return;
-      const audio = new Audio(url);
-      pc.audio = audio;
-      audio.onended = audio.onerror = () => { URL.revokeObjectURL(url); done(); };
-      await audio.play();
-      return;
-    } catch {
-      pc.tts = false; // fall back to the phone's own voice
-    }
-  }
   if (!("speechSynthesis" in window)) return done();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
@@ -469,7 +454,6 @@ function pcSilence() {
   pc.queue = [];
   pc.speakToken = null;
   pc.speaking = false;
-  if (pc.audio) { pc.audio.pause(); pc.audio = null; }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
@@ -584,7 +568,7 @@ async function pcSend(text) {
 
 async function pcStart() {
   const r = await api("practice", { method: "POST", body: JSON.stringify({ callerId: $("#pcCallAs")?.value || "" }) });
-  Object.assign(pc, { id: r.id, tts: r.tts, muted: false, log: [], queue: [], waiting: false, cutOff: false });
+  Object.assign(pc, { id: r.id, muted: false, log: [], queue: [], waiting: false, cutOff: false });
   pcQueue(r.greeting);
 }
 

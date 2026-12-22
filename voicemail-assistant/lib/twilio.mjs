@@ -1,5 +1,6 @@
 // Twilio pieces without the Twilio SDK: TwiML, webhook signatures and SMS.
 import crypto from "node:crypto";
+import { voiceProvider } from "./voice.mjs";
 
 export function xmlEscape(s) {
   return String(s ?? "").replace(/[<>&"']/g, (c) =>
@@ -8,18 +9,17 @@ export function xmlEscape(s) {
 
 /**
  * TwiML that hands the call to our AI over ConversationRelay.
- * greeting null: Twilio says nothing, because we play the greeting ourselves (see speech.mjs).
  * Twilio does speech-to-text and text-to-speech; we only exchange text.
  * Turn-taking: Twilio's turn detection judges when the caller is done (not just a breath),
  * "uh-huh" and "yeah" don't cut the assistant off, and real speech stops it at once (high sensitivity).
  * turnMinSilence 400 ms is the shortest pause that can end a turn; speechTimeout 1500 ms caps the wait.
  */
 export function relayTwiml({ wsUrl, actionUrl, business, greeting }) {
-  const voice = business.voice ? ` ttsProvider="ElevenLabs" voice="${xmlEscape(business.voice)}"` : "";
+  const voice = business.voice ? ` ttsProvider="${voiceProvider(business.voice)}" voice="${xmlEscape(business.voice)}"` : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${xmlEscape(actionUrl)}">
-    <ConversationRelay url="${xmlEscape(wsUrl)}" ${greeting === null ? "" : `welcomeGreeting="${xmlEscape(greeting || business.greeting)}" `}language="en-US" interruptible="speech" interruptSensitivity="high" ignoreBackchannel="true" turnDetection="true" turnMinSilence="400" speechTimeout="1500" dtmfDetection="true"${voice}>
+    <ConversationRelay url="${xmlEscape(wsUrl)}" welcomeGreeting="${xmlEscape(greeting || business.greeting)}" language="en-US" interruptible="speech" interruptSensitivity="high" ignoreBackchannel="true" turnDetection="true" turnMinSilence="400" speechTimeout="1500" dtmfDetection="true"${voice}>
       <Parameter name="businessId" value="${xmlEscape(business.id)}"/>
     </ConversationRelay>
   </Connect>

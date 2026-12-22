@@ -1,12 +1,9 @@
-// Practice calls speak with the same ElevenLabs voice as real calls when ELEVENLABS_API_KEY is set.
-// The profile's voice is Twilio's format: <voiceId>-<model>-<speed>_<stability>_<similarity>.
-export function parseVoice(v) {
-  let [voiceId, model, settings] = String(v || "").split("-");
-  if (model && /^[\d.]+_/.test(model)) { settings = model; model = ""; }
-  const [speed, stability, similarity] = (settings || "").split("_").map(Number);
-  return {
-    voiceId, modelId: model ? "eleven_" + model : "eleven_flash_v2_5",
-    settings: { speed: speed || 1.0, stability: stability ?? 0.5, similarity_boost: similarity ?? 0.75 },
-  };
+// The voice on calls comes from Twilio, which offers three makers. The voice name says which:
+//   Google      en-US-Chirp3-HD-Charon
+//   Amazon      Matthew-Neural, Matthew-Generative
+//   ElevenLabs  <20-character id>-<model>-<speed>_<stability>_<similarity>
+export function voiceProvider(voice) {
+  if (/^[a-z]{2,3}-[A-Z]{2}-/.test(voice)) return "Google";
+  if (/^[A-Z][a-z]+-(Neural|Generative)$/.test(voice)) return "Amazon";
+  return "ElevenLabs";
 }
-
