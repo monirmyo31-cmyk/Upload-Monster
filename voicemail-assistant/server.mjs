@@ -15,6 +15,7 @@ import { PracticeCalls } from "./lib/practice.mjs";
 import { checkProfile } from "./lib/profile.mjs";
 import { SupportDesk } from "./lib/support.mjs";
 import { findContact, upsertContact, greetingFor } from "./lib/contacts.mjs";
+import { Push } from "./lib/push.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -41,7 +42,17 @@ const support = new SupportDesk({
     ? ({ to, body }) => sendSms({ accountSid: TWILIO_SID, authToken: TWILIO_TOKEN, from: store.getProfile(DESK).aiNumber, to, body }) : null,
 });
 
+const push = new Push({ dir: store.dir, subject: PUBLIC_URL, store });
+
+// Alerts the owner: a phone notification from the app (free, always on), plus a
+// text when texts are on (needs A2P 10DLC approval from US carriers).
 async function notifyOwner(business, text) {
+  const urgent = text.startsWith("URGENT ");
+  await push.send(business.id, {
+    title: `${urgent ? "URGENT: " : ""}${business.businessName}`,
+    body: urgent ? text.slice(7) : text,
+    urgent,
+  }).catch((e) => console.error("[push]", e));
   if (business.notifySms === false) return;
   await sendSms({
     accountSid: TWILIO_SID, authToken: TWILIO_TOKEN,
@@ -239,6 +250,22 @@ async function api(req, res, url) {
       return before - r.contacts.length;
     });
     return json(res, 200, { removed });
+  }
+  if (what === "push") {
+    if (req.method === "GET") return json(res, 200, { publicKey: push.publicKey, phones: push.list(id).length });
+    if (req.method === "POST" && parts[4] === "test") {
+      const sent = await push.send(id, { title: store.getProfile(id).businessName, body: "Test alert: phone notifications are working.", tag: "test" });
+      return json(res, 200, { sent });
+    }
+    if (req.method === "POST") {
+      const { subscription, device } = await readJson(req);
+      try { return json(res, 200, { phones: push.add(id, subscription, device) }); }
+      catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    if (req.method === "DELETE") {
+      const { endpoint } = await readJson(req);
+      return json(res, 200, { phones: push.remove(id, endpoint) });
+    }
   }
   if (what === "setup" && req.method === "GET") {
     const b = store.getProfile(id);

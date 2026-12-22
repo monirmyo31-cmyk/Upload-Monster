@@ -43,6 +43,7 @@ function renderInbox() {
   const msgs = records.messages;
   const missed = records.calls.filter((c) => !c.outcomes?.length);
   $("#inbox").innerHTML = `
+    <div id="alerts"></div>
     <h2>Messages</h2>
     ${msgs.length ? msgs.map((m) => `
       <div class="card ${m.urgent ? "urgent" : m.read ? "" : "unread"}">
@@ -55,6 +56,66 @@ function renderInbox() {
     <h2>Calls with no message</h2>
     ${missed.length ? missed.slice(0, 30).map((c) => `
       <div class="card"><div class="row spread">${callLink(c.from)}<span class="muted">${fmtWhen(c.startedAt, tz)}</span></div>${transcriptHtml(c.id)}</div>`).join("") : '<p class="empty">None.</p>'}`;
+  renderAlerts();
+}
+
+// ---------- Phone alerts ----------
+// A notification on this phone for every new message or booking (Web Push).
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+async function currentSubscription() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+
+async function renderAlerts() {
+  const el = $("#alerts");
+  if (!el) return;
+  if (!pushSupported()) {
+    el.innerHTML = `<div class="card"><b>Phone alerts</b><p class="muted">This browser can't show alerts. On Android, open this app in Chrome.</p></div>`;
+    return;
+  }
+  const sub = await currentSubscription().catch(() => null);
+  if (sub && Notification.permission === "granted") {
+    el.innerHTML = `<div class="card"><div class="row spread"><span>🔔 Alerts are on for this phone.</span>
+      <span class="row"><button class="small secondary" id="testAlert">Send a test</button><button class="small secondary" id="alertsOff">Turn off</button></span></div></div>`;
+  } else if (Notification.permission === "denied") {
+    el.innerHTML = `<div class="card urgent"><b>Alerts are blocked</b><p>Tap the lock icon next to the address, then Permissions or Notifications, and choose Allow. Then come back here.</p></div>`;
+  } else {
+    el.innerHTML = `<div class="card urgent"><b>Get an alert for every new message</b>
+      <p>Your phone will buzz when the assistant takes a message or books a visit, even when this app is closed.</p>
+      <button id="alertsOn">Turn on alerts</button></div>`;
+  }
+}
+
+function urlB64ToBytes(b64) {
+  const s = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+
+async function alertsOn() {
+  try {
+    if ((await Notification.requestPermission()) !== "granted") return renderAlerts();
+    const { publicKey } = await api("push");
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription())
+      || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToBytes(publicKey) });
+    await api("push", { method: "POST", body: JSON.stringify({ subscription: sub.toJSON(), device: navigator.userAgent }) });
+    await api("push/test", { method: "POST" });
+  } catch (e) {
+    alert("Couldn't turn on alerts: " + e.message);
+  }
+  renderAlerts();
+}
+
+async function alertsOff() {
+  const sub = await currentSubscription();
+  if (sub) {
+    await api("push", { method: "DELETE", body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+    await sub.unsubscribe();
+  }
+  renderAlerts();
 }
 
 // ---------- Bookings ----------
@@ -649,6 +710,9 @@ document.addEventListener("click", async (e) => {
   if (!t) return;
   if (t.dataset.view) return show(t.dataset.view);
   if (t.id === "refresh") return refresh();
+  if (t.id === "alertsOn") return alertsOn();
+  if (t.id === "alertsOff") return alertsOff();
+  if (t.id === "testAlert") return api("push/test", { method: "POST" }).then((r) => { if (!r.sent) alert("No phone got it. Turn alerts off and on again."); });
   if (t.id === "signOut") return signOut();
   if (t.id === "importPhone") return importFromPhone();
   if (t.id === "importFileBtn") return $("#importFile").click();
@@ -726,7 +790,10 @@ document.addEventListener("change", async (e) => {
   $("#importStatus").textContent = list.length ? `Imported ${n} numbers.` : "No contacts found in that file.";
 });
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "refresh" && auth) refresh(); });
+}
 document.addEventListener("visibilitychange", () => { if (!document.hidden && auth) refresh().catch(() => {}); });
 
 if (auth) load().then(() => show(view)).catch(() => {});
