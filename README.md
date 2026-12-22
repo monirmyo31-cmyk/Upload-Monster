@@ -1,7 +1,7 @@
 # Upload Monster
 
 **Live app (free, GitHub Pages):** https://monirmyo31-cmyk.github.io/Upload-Monster/
-On a phone, open it and choose "Add to Home Screen". Add your Claude API key once in Settings so it can read photos.
+On a phone, open it and choose "Add to Home Screen". Add your photo reading key once in Settings so it can read photos.
 
 **How it works:** snap the car, type the mileage, hit Send. The AI fills in the year, make, model, trim, colors, features and a suggested price, and shows the ad. Then it researches the car online (exact specs for that trim, and similar cars for sale near the dealership) and bases the price on those listings, with links. It only asks if it isn't sure (for example the year). Tap "Edit anything" to fix any detail, or type straight into the ad text. Then post from the tabs: All, Facebook, Craigslist, Instagram, More.
 
@@ -22,7 +22,7 @@ One codebase, two apps:
 
 **Windows:** double-click `Start Upload Monster.bat`. **Mac:** double-click `start-mac.command`.
 Both need Node.js (LTS, from nodejs.org). The first run installs what it needs, opens
-`server/.env` so you can paste your Claude API key, and opens the app at http://localhost:8080.
+`server/.env` so you can paste your photo reading key, and opens the app at http://localhost:8080.
 
 Phones on the same Wi-Fi can open `http://<this-computer's-IP>:8080`. (Installing it on the
 home screen, the camera and offline mode need HTTPS once it's hosted online.)
@@ -33,7 +33,7 @@ reading cars from photos.
 ## Reading the car from its photos
 
 When the app is started with the server, adding photos is step 1. As soon as photos are
-added, the server sends them (up to 12, resized) to Claude, which reports what it can see:
+added, the server sends them (up to 12, resized) to the photo reader, which reports what it can see:
 make, model, the model years that body was sold, trim clues (badges, wheels, seats, sunroof),
 exterior and interior color, leather or cloth, engine and drive badges, visible equipment,
 the VIN if a photo shows it legibly (door-jamb sticker, windshield plate, window sticker),
@@ -93,7 +93,7 @@ js/specs.js              vehicle spec library (add models here)
 js/core.js               parser, VIN decoder, listing text, feeds (no UI; testable in Node)
 js/store.js              on-device storage, photo resizing, ZIP of photos
 js/app.js                screens and interactions
-server/server.mjs        serves the app and reads photos with Claude (key in server/.env)
+server/server.mjs        serves the app and reads photos (key in server/.env)
 tests/                   demo scripts; photo-reader-mock.mjs runs the server with a fake AI
 sw.js, manifest          offline + install on phone
 desktop/                 Electron wrapper for Windows/Mac

@@ -1,6 +1,6 @@
 // Upload Monster server.
 // 1) Serves the app (the folder one level up) at http://localhost:8080
-// 2) POST /api/read-photos: sends a car's photos to Claude and returns what it can see
+// 2) POST /api/read-photos: sends a car's photos to the photo reader and returns what it can see
 //    (make, model, year range, trim clues, colors, interior, VIN, odometer...).
 //
 // Credentials: put ANTHROPIC_API_KEY=... in a file named .env next to this file,
@@ -46,11 +46,11 @@ async function handleRead(req, res, opts) {
   try {
     sendJson(res, 200, opts.research ? await researchCar(input, opts) : await readPhotos(input, opts));
   } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) return sendJson(res, 401, { error: 'The Claude API key is missing or wrong. Add ANTHROPIC_API_KEY to server/.env and restart.' });
+    if (err instanceof Anthropic.AuthenticationError) return sendJson(res, 401, { error: 'The photo reading key is missing or wrong. Add ANTHROPIC_API_KEY to server/.env and restart.' });
     if (err instanceof Anthropic.RateLimitError) return sendJson(res, 429, { error: 'Too many photo reads at once. Wait a minute and try again.' });
-    if (err instanceof Anthropic.APIConnectionError) return sendJson(res, 502, { error: 'Could not reach Claude. Check the internet connection.' });
-    if (err instanceof Anthropic.APIStatusError) return sendJson(res, 502, { error: `Claude returned an error (${err.status}).` });
-    if (err && err.message && /credential|api key|apiKey|authToken/i.test(err.message)) return sendJson(res, 401, { error: 'No Claude API key set. Add ANTHROPIC_API_KEY to server/.env and restart.' });
+    if (err instanceof Anthropic.APIConnectionError) return sendJson(res, 502, { error: 'Could not reach the photo reader. Check the internet connection.' });
+    if (err instanceof Anthropic.APIStatusError) return sendJson(res, 502, { error: `The photo reader returned an error (${err.status}).` });
+    if (err && err.message && /credential|api key|apiKey|authToken/i.test(err.message)) return sendJson(res, 401, { error: 'No photo reading key set. Add ANTHROPIC_API_KEY to server/.env and restart.' });
     console.error(err);
     return sendJson(res, err.status || 500, { error: err.message || 'Photo reading failed.' });
   }

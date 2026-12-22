@@ -253,12 +253,12 @@
         <p class="small muted" style="margin:6px 0 0">Or include a photo of the dash and leave this empty.</p>
       </section>
       <button class="btn primary big" id="send" style="width:100%;font-size:20px;padding:18px;margin-bottom:10px">Send ➜</button>
-      <p class="small muted" style="text-align:center;margin-bottom:24px">${state.ai ? 'The AI fills in the rest and shows you the ad before anything is posted.' : 'To have the AI read the car, add your Claude key in <a href="#" id="toSettings">Settings</a>.'} <a href="#" id="manual">Type it in myself</a></p>`;
+      <p class="small muted" style="text-align:center;margin-bottom:24px">${state.ai ? 'The AI fills in the rest and shows you the ad before anything is posted.' : 'To have the car read from its photos, add your photo reading key in <a href="#" id="toSettings">Settings</a>.'} <a href="#" id="manual">Type it in myself</a></p>`;
     $('#back') && ($('#back').onclick = () => go('inventory'));
     $('#capMiles').addEventListener('input', e => { const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.mileage = isNaN(n) ? '' : n; autosave(); });
     $('#send').onclick = () => {
       if (!(v.photos || []).length) return toast('Add photos of the car first');
-      if (!state.ai) { toast('Add your Claude key in Settings first', 3500); return go('settings'); }
+      if (!state.ai) { toast('Add your photo reading key in Settings first', 3500); return go('settings'); }
       readFromPhotos();
     };
     $('#manual').onclick = e => { e.preventDefault(); v.manual = true; renderEditor(false); };
@@ -483,11 +483,11 @@
     }
   }
 
-  // Hosted app (no server): call Claude from this device with the key saved in Settings
+  // Hosted app (no server): call the photo reader from this device with the key saved in Settings
   async function readDirect(images, hint) { return aiDirect(r => r.readPhotos, { images, hint }); }
   async function aiDirect(pick, input) {
     const key = await Store.getSetting('claudeKey');
-    if (!key) throw new Error('Add your Claude API key in Settings to read cars from photos.');
+    if (!key) throw new Error('Add your photo reading key in Settings to read cars from photos.');
     const base = document.baseURI;
     const [{ default: Anthropic }, reader] = await Promise.all([
       import(new URL('js/vendor/anthropic-sdk.mjs', base).href),
@@ -497,11 +497,11 @@
     try {
       return (await pick(reader)(client, input)).result;
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) throw new Error('The Claude API key in Settings is wrong or expired.');
-      if (err instanceof Anthropic.PermissionDeniedError) throw new Error('This Claude key isn\'t allowed to do that. Check the key in Settings.');
+      if (err instanceof Anthropic.AuthenticationError) throw new Error('The photo reading key in Settings is wrong or expired.');
+      if (err instanceof Anthropic.PermissionDeniedError) throw new Error('This photo reading key isn\'t allowed to do that. Check the key in Settings.');
       if (err instanceof Anthropic.RateLimitError) throw new Error('Too many requests at once. Wait a minute and try again.');
-      if (err instanceof Anthropic.APIConnectionError) throw new Error('Couldn\'t reach Claude. Check the internet connection.');
-      if (err instanceof Anthropic.APIStatusError) throw new Error('Claude returned an error (' + err.status + '). ' + (err.status === 400 && /credit/i.test(err.message) ? 'Add credit to your Claude account.' : ''));
+      if (err instanceof Anthropic.APIConnectionError) throw new Error('Couldn\'t reach the photo reader. Check the internet connection.');
+      if (err instanceof Anthropic.APIStatusError) throw new Error('The photo reader returned an error (' + err.status + '). ' + (err.status === 400 && /credit/i.test(err.message) ? 'Add credit to your photo reading account.' : ''));
       throw err;
     }
   }
@@ -892,9 +892,9 @@
       </div>
       <div class="card"><h2>Reading cars from photos</h2>
         ${state.aiMode === 'server'
-          ? '<p class="small">On. This app is running with the dealership server, which holds the Claude key.</p>'
-          : `<p class="small muted" style="margin-top:-4px">Paste a Claude API key and the app fills in each car from its photos. The key stays on this phone or computer only. Get one at <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (pay per use, a few cents a car).</p>
-             <label class="f">Claude API key<input type="password" id="claudeKey" autocomplete="off" placeholder="sk-ant-..." value="${esc(key)}"></label>
+          ? '<p class="small">On. This app is running with the dealership server, which holds the photo reading key.</p>'
+          : `<p class="small muted" style="margin-top:-4px">Paste a photo reading key and the app fills in each car from its photos. The key stays on this phone or computer only. Need a key? Email <a href="mailto:support@usapre.com">support@usapre.com</a> and we help you set it up (pay per use, a few cents a car).</p>
+             <label class="f">Photo reading key<input type="password" id="claudeKey" autocomplete="off" placeholder="Paste your key" value="${esc(key)}"></label>
              <div class="small muted" style="margin-top:6px">${key ? 'Photo reading is on.' : 'Photo reading is off until a key is added.'}</div>`}
       </div>
       <details class="card"><summary style="cursor:pointer;font-weight:700">Dealer feeds and extra details (optional)</summary>

@@ -100,7 +100,7 @@
     return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
   }
 
-  // Smaller copy for the AI photo reader (long side 1568px is what Claude reads at full detail)
+  // Smaller copy for the AI photo reader (long side 1568px is read at full detail)
   async function aiImage(blob, maxSide = 1568) {
     const bmp = await createImageBitmap(blob);
     const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));

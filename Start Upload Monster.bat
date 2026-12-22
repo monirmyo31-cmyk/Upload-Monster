@@ -15,7 +15,7 @@ if not exist node_modules (
 if not exist .env (
   copy .env.example .env >nul
   echo.
-  echo To turn on photo reading, paste your Claude API key into server\.env and restart this window.
+  echo To turn on photo reading, paste your photo reading key into server\.env and restart this window.
   start notepad .env
 )
 start "" http://localhost:8080

@@ -1,4 +1,4 @@
-// Runs the server with a fake Claude client so the photo flow can be tested without an API key.
+// Runs the server with a fake client so the photo flow can be tested without an API key.
 // node tests/photo-reader-mock.mjs  -> http://localhost:8799
 import { start, SCHEMA } from '../server/server.mjs';
 export const FAKE = {

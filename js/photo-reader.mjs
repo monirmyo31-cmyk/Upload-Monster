@@ -1,6 +1,6 @@
-// Shared photo reader: what we ask Claude about a car's photos, and how we read the answer.
+// Shared photo reader: what we ask about a car's photos, and how we read the answer.
 // Used by the dealership server (server/server.mjs) and by the hosted app in the browser.
-// The caller passes in an Anthropic SDK client.
+// The caller passes in an SDK client.
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export const MAX_PHOTOS = 12;
