@@ -8,7 +8,10 @@ export const FAKE = {
   drive_clue: null, features_seen: ['Power moonroof', 'Leather seats', 'Backup camera', 'Alloy wheels'],
   vin: process.env.FAKE_VIN || null, vin_seen_in: process.env.FAKE_VIN ? 'driver door jamb sticker' : null,
   odometer: 21430, odometer_unit: 'mi', condition_notes: ['Small scuff on rear bumper'], confidence: 'high',
-  summary: 'A white 11th-generation Honda Accord Hybrid sedan with black leather interior.'
+  summary: 'A white 11th-generation Honda Accord Hybrid sedan with black leather interior.',
+  year_sure: false,
+  // the app must ignore these: the dealer sets the price
+  price_low: 29000, price_high: 33000, price_suggested: 31000, comps: [{ title: 'Similar car', price: 31000 }], standard_features: ['Heated seats']
 };
 for (const k of SCHEMA.required) if (!(k in FAKE)) throw new Error('fake result missing ' + k);
 export const calls = [];

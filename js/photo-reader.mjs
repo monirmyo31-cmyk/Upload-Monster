@@ -6,7 +6,7 @@ export const DEFAULT_MODEL = 'claude-opus-5-5';
 export const MAX_PHOTOS = 12;
 // The API allows at most 16 fields that can be null, so text fields use "" for unknown
 // and readPhotos turns that back into null.
-const TEXT = ['trim_guess', 'exterior_color', 'interior_color', 'engine_clue', 'vin', 'vin_seen_in', 'price_note'];
+const TEXT = ['trim_guess', 'exterior_color', 'interior_color', 'engine_clue', 'vin', 'vin_seen_in'];
 const nullable = t => ({ anyOf: [{ type: t }, { type: 'null' }] });
 export const SCHEMA = {
   type: 'object',
@@ -14,7 +14,7 @@ export const SCHEMA = {
   required: ['is_vehicle', 'make', 'model', 'year_best', 'year_min', 'year_max', 'trim_guess', 'trim_clues',
     'body_style', 'exterior_color', 'interior_color', 'interior_material', 'engine_clue', 'drive_clue',
     'features_seen', 'vin', 'vin_seen_in', 'odometer', 'odometer_unit', 'condition_notes', 'confidence', 'summary',
-    'year_sure', 'price_low', 'price_high', 'price_suggested', 'price_note'],
+    'year_sure'],
   properties: {
     is_vehicle: { type: 'boolean', description: 'false if the photos do not show a car, truck, SUV or van' },
     make: nullable('string'),
@@ -38,11 +38,7 @@ export const SCHEMA = {
     condition_notes: { type: 'array', items: { type: 'string' } },
     confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
     summary: { type: 'string' },
-    year_sure: { type: 'boolean' },
-    price_low: nullable('integer'),
-    price_high: nullable('integer'),
-    price_suggested: nullable('integer'),
-    price_note: { type: 'string' }
+    year_sure: { type: 'boolean' }
   }
 };
 
@@ -61,8 +57,7 @@ Report only what the photos support. Use null when something can't be seen or wo
 - odometer: the number on the instrument cluster if it is readable; odometer_unit mi or km. A trip meter is not the odometer.
 - condition_notes: visible damage, wear or anything a buyer would ask about. Keep it short and factual.
 - confidence: how sure you are of make, model and years together.
-- summary: one plain sentence describing the car.
-- price_low / price_high / price_suggested: a typical US dealer retail asking price in whole dollars for this car (your year_best, trim, mileage, visible condition, and the dealership's area if given). price_suggested is a sensible list price inside the range, usually ending in 995 or 900. Use null if you don't know the make and model. price_note: one short line on what the estimate assumes. The salesperson checks it before posting.`;
+- summary: one plain sentence describing the car.`;
 
 // Models that take the server-side refusal fallback.
 const takesFallback = m => /^claude-(opus|sonnet|fable)/.test(m);
@@ -116,14 +111,12 @@ export async function readPhotos(client, { images, hint }, opts = {}) {
 // ---------- research: after the photos are read, look the car up on the web ----------
 export const RESEARCH_SYSTEM = `You research a used car for a dealership's online ad. Use web search.
 1. Confirm the exact specs for this year, make, model and trim: engine, horsepower, transmission, drivetrain, fuel, seats, and the main standard features of that trim. Prefer the maker's site, Edmunds, KBB, Cars.com or MotorTrend.
-2. Find current asking prices of comparable cars for sale (same model, close years and trim, similar mileage), nearest the dealership first. Include the dealership's own listed prices for similar cars if you can find them (Cars.com, KBB, CarGurus dealer pages), because new ads should match how this dealer prices its lot. Note each listing's price, mileage and where you found it.
-3. Suggest a competitive asking price from those comparables, adjusted for this car's mileage and visible condition. If the dealer's own similar cars are priced below typical retail, follow the dealer's pricing and say so in price_reason.
+Never suggest a price. The dealer sets it.
 If the photos' trim guess looks wrong for that year, say what trim it most likely is.
 Finish with ONLY one JSON object, no other text after it, with exactly these keys:
 {"trim": string|null, "trim_changed": boolean, "engine": string|null, "hp": integer|null, "transmission": string|null,
  "drivetrain": string|null, "fuel": string|null, "seats": integer|null, "standard_features": [string],
- "comps": [{"title": string, "price": integer, "miles": integer|null, "where": string, "url": string|null}],
- "price_low": integer|null, "price_high": integer|null, "price_suggested": integer|null, "price_reason": string, "notes": string}`;
+ "notes": string}`;
 
 export async function researchCar(client, { car, area }, opts = {}) {
   const model = opts.model || DEFAULT_MODEL;
@@ -153,8 +146,6 @@ export async function researchCar(client, { car, area }, opts = {}) {
   if (!m) { const e = new Error('The research came back without results.'); e.status = 502; throw e; }
   let data;
   try { data = JSON.parse(m[0]); } catch { const e = new Error('The research answer could not be read.'); e.status = 502; throw e; }
-  data.comps = (Array.isArray(data.comps) ? data.comps : []).filter(c => c && c.price > 0).slice(0, 8)
-    .map(c => ({ ...c, url: /^https?:\/\//.test(c.url || '') ? c.url : null }));
   data.standard_features = Array.isArray(data.standard_features) ? data.standard_features.slice(0, 15) : [];
   return { result: data, model: res.model, usage: res.usage };
 }

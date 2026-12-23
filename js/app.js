@@ -121,7 +121,7 @@
     main.innerHTML = `<div class="card" style="text-align:center;padding:40px">
       <h1>List a car in under a minute</h1>
       <p class="muted">Snap the car. The app reads the photos and fills in the make, model, trim, engine,
-      colors, interior, features and a price. You type the mileage, check the ad, then post.</p>
+      colors, interior and features. You type the mileage and your price, check the ad, then post.</p>
       <button class="btn primary big" style="max-width:280px" id="startNew">+ New car</button></div>`;
     $('#startNew').onclick = () => go('new');
   }
@@ -252,10 +252,15 @@
         <input type="text" inputmode="numeric" id="capMiles" placeholder="e.g. 45,000" value="${v.mileage ? DL.num(v.mileage) : ''}" style="font-size:22px;padding:14px">
         <p class="small muted" style="margin:6px 0 0">Or include a photo of the dash and leave this empty.</p>
       </section>
+      <section class="card">
+        <h2>3. Your price</h2>
+        <input type="text" inputmode="numeric" id="capPrice" placeholder="e.g. 18,995" value="${v.price ? DL.num(v.price) : ''}" style="font-size:22px;padding:14px">
+      </section>
       <button class="btn primary big" id="send" style="width:100%;font-size:20px;padding:18px;margin-bottom:10px">Send ➜</button>
       <p class="small muted" style="text-align:center;margin-bottom:24px">${state.ai ? 'The AI fills in the rest and shows you the ad before anything is posted.' : 'To have the car read from its photos, add your photo reading key in <a href="#" id="toSettings">Settings</a>.'} <a href="#" id="manual">Type it in myself</a></p>`;
     $('#back') && ($('#back').onclick = () => go('inventory'));
     $('#capMiles').addEventListener('input', e => { const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.mileage = isNaN(n) ? '' : n; autosave(); });
+    $('#capPrice').addEventListener('input', e => { const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.price = isNaN(n) ? '' : n; (v.edited = v.edited || {}).price = true; autosave(); });
     $('#send').onclick = () => {
       if (!(v.photos || []).length) return toast('Add photos of the car first');
       if (!state.ai) { toast('Add your photo reading key in Settings first', 3500); return go('settings'); }
@@ -270,14 +275,10 @@
   function renderPreview() {
     const v = state.current, box = $('#preview'); if (!box) return;
     const r = v.ai || {}, x = v.research;
-    const est = x && x.price_low && x.price_high ? `Local listings: ${DL.money(x.price_low)}–${DL.money(x.price_high)}`
-      : r.price_low && r.price_high ? `AI estimate ${DL.money(r.price_low)}–${DL.money(r.price_high)}` : '';
     let rs = '';
-    if (state.researching === v.id) rs = `<div class="info" style="margin-top:10px"><span class="spin"></span> Researching this car online: exact specs and what similar cars sell for near you… (up to a minute)</div>`;
+    if (state.researching === v.id) rs = `<div class="info" style="margin-top:10px"><span class="spin"></span> Researching this car online: exact specs for this trim… (up to a minute)</div>`;
     else if (state.researchError) rs = `<div class="warn" style="margin-top:10px">Research didn't finish: ${esc(state.researchError)} <button class="btn sm" id="reResearch">Try again</button></div>`;
-    else if (x) rs = `<details class="research" style="margin-top:10px" open><summary><b>🔎 Researched</b> · ${(x.comps || []).length} similar cars for sale${x.trim_changed && x.trim ? ' · trim corrected to ' + esc(x.trim) : ''}</summary>
-        ${x.price_reason ? `<p class="small" style="margin:6px 0">${esc(x.price_reason)}</p>` : ''}
-        ${(x.comps || []).length ? `<table class="comps">${x.comps.map(c => `<tr><td>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>` : esc(c.title)}<div class="small muted">${esc(c.where || '')}</div></td><td>${c.miles ? DL.num(c.miles) + ' mi' : ''}</td><td><b>${DL.money(c.price)}</b></td></tr>`).join('')}</table>` : ''}
+    else if (x) rs = `<details class="research" style="margin-top:10px" open><summary><b>🔎 Specs checked</b>${x.trim_changed && x.trim ? ' · trim corrected to ' + esc(x.trim) : ''}</summary>
         ${x.notes ? `<p class="small muted" style="margin:6px 0 0">${esc(x.notes)}</p>` : ''}
         <button class="btn sm" id="reResearch" style="margin-top:6px">Research again</button></details>`;
     else if (state.ai && v.make) rs = `<button class="btn sm" id="reResearch" style="margin-top:10px">🔎 Research this car online</button>`;
@@ -287,8 +288,7 @@
         <div style="flex:1;min-width:0">
           <div class="pvtitle">${esc(DL.listingTitle(v) || 'Unknown car')}</div>
           <div class="pvline">${v.mileage ? DL.num(v.mileage) + ' miles' : '<span class="needs-t">mileage?</span>'}${v.extColor ? ' · ' + esc(v.extColor) : ''}${v.drivetrain ? ' · ' + esc(v.drivetrain) : ''}</div>
-          <label class="pvprice">$ <input type="text" inputmode="numeric" id="pvPrice" value="${v.price ? DL.num(v.price) : ''}" placeholder="price"></label>
-          ${est ? `<div class="small muted">${esc(est)}${v.priceFromAi ? ' · tap the price to change it' : ''}</div>` : ''}
+          <label class="pvprice">$ <input type="text" inputmode="numeric" id="pvPrice" value="${v.price ? DL.num(v.price) : ''}" placeholder="your price"></label>
         </div>
       </div>
       <button class="btn" id="editBtn" style="margin-top:10px;width:100%">✏️ Edit anything (year, trim, miles, colors, features, price)</button>
@@ -300,7 +300,7 @@
     const p = v.photos && v.photos[0];
     if (p) thumbUrl(p).then(u => { const im = $('#pvCover'); if (im) im.src = u; }); else $('#pvCover').remove();
     $('#pvPrice').addEventListener('input', e => {
-      const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.price = isNaN(n) ? '' : n; v.priceFromAi = false; (v.edited = v.edited || {}).price = true;
+      const n = parseFloat(e.target.value.replace(/[^\d.]/g, '')); v.price = isNaN(n) ? '' : n; (v.edited = v.edited || {}).price = true;
       const f = document.querySelector('#form [data-k="price"]'); if (f) f.value = v.price ? DL.num(v.price) : '';
       renderSites(); autosave();
     });
@@ -506,7 +506,7 @@
     }
   }
 
-  // ---------- research: specs + local prices from the web ----------
+  // ---------- research: exact specs from the web ----------
   async function researchCurrent() {
     const v = state.current;
     if (!v || !v.make || !state.ai || state.researching) return;
@@ -541,9 +541,8 @@
     set('engine', x.engine); set('hp', x.hp); set('transmission', x.transmission); set('drivetrain', x.drivetrain); set('fuel', x.fuel); set('seats', x.seats);
     const add = (x.standard_features || []).filter(f => !(v.features || []).some(y => y.toLowerCase() === f.toLowerCase()));
     if (add.length) v.features = (v.features || []).concat(add).slice(0, 20);
-    if (x.price_suggested && !edited.price) { v.price = x.price_suggested; v.priceFromAi = true; }
     renderForm(); renderFeatures(); refresh();
-    toast('Research done: ' + (x.comps || []).length + ' local listings checked');
+    toast('Specs checked');
   }
 
   // Turn what the AI saw into the same inputs staff would type, then run the normal auto-fill
@@ -564,7 +563,6 @@
     if (typedMiles) extra.mileage = typedMiles; else if (r.odometer) extra.mileage = r.odometer;
     if (r.body_style && !v.body) extra.body = r.body_style;
     if (r.drive_clue && !v.drivetrain) extra.drivetrain = r.drive_clue;
-    if (r.price_suggested && !v.price) { extra.price = r.price_suggested; v.priceFromAi = true; }
     applyFields(extra);
     const seen = (r.features_seen || []).filter(f => !(v.features || []).some(x => x.toLowerCase() === f.toLowerCase()));
     if (seen.length) v.features = (v.features || []).concat(seen);
@@ -641,7 +639,6 @@
         if (k === 'vin') val = val.toUpperCase();
         v[k] = val; (v.edited = v.edited || {})[k] = true;
         state.filled.delete(k); el.closest('label').classList.remove('filled');
-        if (k === 'price') v.priceFromAi = false;
         renderPreview(); renderAsk(); renderSites(); autosave();
       });
     });

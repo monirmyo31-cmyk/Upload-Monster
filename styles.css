@@ -149,6 +149,3 @@ pre.adtext { white-space: pre-wrap; font: 14px/1.45 inherit; font-family: inheri
 textarea.adtext { width: 100%; box-sizing: border-box; font: 14px/1.45 inherit; font-family: inherit; margin-top: 8px; }
 .research { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 8px 10px; }
 .research summary { cursor: pointer; }
-table.comps { width: 100%; border-collapse: collapse; font-size: 14px; }
-table.comps td { padding: 6px 4px; border-top: 1px solid #dcfce7; vertical-align: top; }
-table.comps td:nth-child(2), table.comps td:nth-child(3) { white-space: nowrap; text-align: right; }
